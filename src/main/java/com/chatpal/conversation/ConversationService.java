@@ -14,9 +14,11 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.LongFunction;
 import java.util.stream.Collectors;
@@ -226,13 +228,18 @@ public class ConversationService {
         }
     }
 
-    /** The people with these ids, locked until the transaction ends. */
+    /**
+     * Locks people before they are put in a conversation. TiDB locks them anyway when the rows that point to them are
+     * saved. Taking the locks first, always lowest id first, keeps two requests from each waiting for the other. One
+     * query per person, because TiDB can give up on a query that locks several rows others are also locking.
+     */
     private Map<Long, User> lockUsers(Set<Long> ids) {
-        List<User> found = users.findLockedByIdInOrderById(ids);
-        if (found.size() < ids.size()) {
-            throw ApiException.notFound("That account no longer exists.");
+        Map<Long, User> locked = new LinkedHashMap<>();
+        for (Long id : new TreeSet<>(ids)) {
+            locked.put(id, users.findLockedById(id)
+                    .orElseThrow(() -> ApiException.notFound("That account no longer exists.")));
         }
-        return found.stream().collect(Collectors.toMap(User::getId, Function.identity()));
+        return locked;
     }
 
     /** Sends the conversation to its members, each seeing it their own way. */

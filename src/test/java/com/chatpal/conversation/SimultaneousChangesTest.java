@@ -88,7 +88,8 @@ class SimultaneousChangesTest {
         assertThat(rolesIn(chats.iterator().next())).hasSize(2);
     }
 
-    @RepeatedTest(5)
+    // Many rounds, because this has failed on TiDB in only one round out of ten.
+    @RepeatedTest(50)
     void peopleCanAddEachOtherToNewGroupsAtTheSameMoment() throws Exception {
         List<Callable<Long>> requests = new ArrayList<>();
         for (int i = 0; i < 2; i++) {
