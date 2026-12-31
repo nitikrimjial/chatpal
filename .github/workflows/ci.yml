@@ -56,6 +56,14 @@ jobs:
           TEST_DB_URL: jdbc:mysql://localhost:3306/chatpal_test?allowPublicKeyRetrieval=true
         run: sh mvnw -B verify
 
+  page:
+    name: Page scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: node --test src/test/js/*.test.js
+
   image:
     name: Docker image
     runs-on: ubuntu-latest

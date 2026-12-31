@@ -13,7 +13,7 @@ import java.util.function.LongPredicate;
  * @param lastMessage null until something is said
  */
 public record ConversationView(long id, ConversationType type, String title, long lastSeq, long unread,
-        MessageView lastMessage, List<Member> members) {
+        MessageView lastMessage, Instant createdAt, List<Member> members) {
 
     public record Member(long userId, String username, String displayName, MemberRole role, long lastReadSeq,
             boolean online, Instant lastSeenAt) {
@@ -38,6 +38,7 @@ public record ConversationView(long id, ConversationType type, String title, lon
         }
         return new ConversationView(conversation.getId(), conversation.getType(), title, conversation.getLastSeq(),
                 conversation.getLastSeq() - lastRead, lastMessage == null ? null : MessageView.of(lastMessage),
+                conversation.getCreatedAt(),
                 members.stream().map(member -> Member.of(member, isOnline)).toList());
     }
 }

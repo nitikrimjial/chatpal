@@ -62,6 +62,7 @@ class ConversationListTest extends ApiTest {
 
         as(asha, get("/api/conversations"))
                 .andExpect(jsonPath("$[0].lastSeq").value(3))
+                .andExpect(jsonPath("$[0].createdAt").value(trip.getCreatedAt().toString()))
                 .andExpect(jsonPath("$[0].unread").value(2))
                 .andExpect(jsonPath("$[0].lastMessage.content").value("Third"))
                 .andExpect(jsonPath("$[0].lastMessage.senderName").value("Ravi S"))

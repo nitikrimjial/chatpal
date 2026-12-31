@@ -25,7 +25,9 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private static final String APP = "/app";
     private static final String EVENTS = "/user/queue/events";
-    private static final long HEARTBEAT_MILLIS = 20_000;
+    private static final long HEARTBEAT_TO_BROWSER = 20_000;
+    // Browsers slow down pages in the background to one heartbeat a minute.
+    private static final long HEARTBEAT_FROM_BROWSER = 60_000;
 
     private final TaskScheduler scheduler;
 
@@ -45,7 +47,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         registry.setPreservePublishOrder(true);
         // Heartbeats keep proxies from closing quiet connections, and reveal those that broke without saying so.
         registry.enableSimpleBroker("/queue")
-                .setHeartbeatValue(new long[] {HEARTBEAT_MILLIS, HEARTBEAT_MILLIS}).setTaskScheduler(scheduler);
+                .setHeartbeatValue(new long[] {HEARTBEAT_TO_BROWSER, HEARTBEAT_FROM_BROWSER}).setTaskScheduler(scheduler);
     }
 
     @Override

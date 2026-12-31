@@ -6,7 +6,7 @@ A chat application for private and group conversations, built with Java and Spri
 
 The free server sleeps after 15 minutes without visitors. The first visit after that takes about a minute to load.
 
-**Status:** accounts, conversations and live messaging are finished on the server. The chat screen is in progress.
+**Status:** you can register, chat privately or in groups, and see messages, typing, read ticks and online status live. A final review is still to come.
 
 ## Technology
 
@@ -16,7 +16,7 @@ The free server sleeps after 15 minutes without visitors. The first visit after 
 | Live messaging | Spring WebSocket with STOMP |
 | Security | Spring Security, JWT in an HttpOnly cookie, BCrypt |
 | Data | Hibernate (Spring Data JPA), Flyway, MySQL |
-| Pages | JSP, Bootstrap 5.3 |
+| Pages | JSP, Bootstrap 5.3, plain JavaScript modules |
 | Hosting | Docker on Render, TiDB Cloud (MySQL-compatible) |
 
 ## How accounts work
@@ -65,6 +65,24 @@ The server also sends `PRESENCE` when someone goes online or offline, `CONVERSAT
 - Pages can only listen to their own events, and only ChatPal's own pages can connect.
 - Who is online is kept in memory, so the application runs as a single instance.
 
+## The chat page
+
+`chat.jsp` holds the layout and `static/js/chat` the scripts. There is no build step.
+
+| Script | Does |
+|---|---|
+| `main.js` | Draws the page and reacts to clicks, scrolling and live events |
+| `state.js` | Knows the conversations, messages, read positions and who is typing |
+| `rows.js`, `format.js` | Group messages, and write dates and names |
+| `live.js`, `api.js` | Talk to the server |
+| `panels.js`, `people-search.js` | Start chats and manage groups |
+| `dom.js` | Builds page elements, always adding text as text and never as HTML |
+
+- After a lost connection the page reconnects by itself and loads what it missed.
+- Messages are numbered, so the page notices a missing one and fetches it instead of showing a gap.
+- A message counts as read once the end of the conversation has been on the screen.
+- A message the server did not confirm is marked, and the writer decides whether to send it again. The page never resends on its own, because the first try may have arrived.
+
 ## Database
 
 | Table | Holds |
@@ -100,7 +118,13 @@ You need Java 21 and MySQL 9.7.
 .\mvnw.cmd verify
 ```
 
-The tests use a real database, `chatpal_test`, and never touch the development one. Each push to `main` runs them on both MySQL and TiDB and builds the Docker image.
+The page scripts have their own tests, which need Node.js 22 or newer:
+
+```powershell
+node --test "src/test/js/*.test.js"
+```
+
+The server tests use a real database, `chatpal_test`, and never touch the development one. Each push to `main` runs the server tests on both MySQL and TiDB, runs the page tests and builds the Docker image.
 
 ## Deployment
 
@@ -114,6 +138,6 @@ The tests use a real database, `chatpal_test`, and never touch the development o
 
 The `prod` profile requires a verified, encrypted database connection and sends cookies only over HTTPS.
 
-## Fonts
+## Fonts and icons
 
-Baloo 2 and Mukta are used under the SIL Open Font License. The license texts are in `src/main/resources/static/fonts`.
+Baloo 2 and Mukta are used under the SIL Open Font License. The license texts are in `src/main/resources/static/fonts`. The icons come from Bootstrap Icons, under the MIT License.
