@@ -1,0 +1,30 @@
+# Settings for the live site, on top of application.yml. Secrets come from the host's environment.
+spring:
+  datasource:
+    hikari:
+      # The hosted database closes connections that stay open or idle for too long.
+      max-lifetime: 300000 # 5 minutes
+      idle-timeout: 240000
+      maximum-pool-size: 5
+      minimum-idle: 1
+      data-source-properties:
+        # Refuse to talk to anything but the real database over an encrypted connection.
+        sslMode: VERIFY_IDENTITY
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          max-age: 1h
+
+server:
+  tomcat:
+    use-relative-redirects: true
+    threads:
+      max: 30
+    remoteip:
+      # Set by the hosting proxy, which overwrites whatever a visitor sends. X-Forwarded-For can be faked.
+      remote-ip-header: CF-Connecting-IP
+      protocol-header: X-Forwarded-Proto
+
+chatpal:
+  secure-cookies: true

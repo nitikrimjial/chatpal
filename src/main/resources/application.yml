@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: chatpal
+  config:
+    # Local settings and secrets live in .env, which is never committed.
+    import: optional:file:.env[.properties]
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/chatpal}
+    username: ${DB_USERNAME:chatpal}
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway owns the schema; Hibernate only checks that entities match it.
+      ddl-auto: validate
+  mvc:
+    view:
+      prefix: /WEB-INF/jsp/
+      suffix: .jsp
+
+server:
+  port: ${PORT:8080}
+
+chatpal:
+  jwt-secret: ${JWT_SECRET}
+  # Must be true wherever the site is served over HTTPS.
+  secure-cookies: ${SECURE_COOKIES:false}

@@ -1,0 +1,11 @@
+target/
+.env
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# Dummy accounts for this PC only
+demo-logins.txt

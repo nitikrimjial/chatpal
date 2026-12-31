@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests on ${{ matrix.database }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # MySQL is used for development, TiDB on the live site.
+        include:
+          - database: MySQL
+            image: mysql:9.7
+            port: 3306
+          - database: TiDB
+            image: pingcap/tidb:v8.5.8
+            port: 4000
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - name: Generate throwaway secrets
+        run: |
+          for name in DB_PASSWORD JWT_SECRET; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+      - name: Start ${{ matrix.database }}
+        run: |
+          docker run -d --name database -e MYSQL_ALLOW_EMPTY_PASSWORD=yes -p 127.0.0.1:3306:${{ matrix.port }} ${{ matrix.image }}
+          for attempt in $(seq 60); do
+            mysql -h 127.0.0.1 -u root -e "SELECT 1" > /dev/null 2>&1 && break
+            sleep 2
+          done
+          mysql -h 127.0.0.1 -u root <<SQL
+          CREATE DATABASE chatpal_test CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+          CREATE USER 'chatpal'@'%' IDENTIFIED BY '$DB_PASSWORD';
+          GRANT ALL PRIVILEGES ON chatpal_test.* TO 'chatpal'@'%';
+          SQL
+      - name: Run the tests
+        env:
+          DB_USERNAME: chatpal
+          TEST_DB_URL: jdbc:mysql://localhost:3306/chatpal_test?allowPublicKeyRetrieval=true
+        run: sh mvnw -B verify
+
+  image:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t chatpal .

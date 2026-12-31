@@ -1,0 +1,4 @@
+# Overrides the main settings so tests never touch the development database.
+spring:
+  datasource:
+    url: ${TEST_DB_URL:jdbc:mysql://localhost:3306/chatpal_test}
