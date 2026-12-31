@@ -11,6 +11,7 @@ import com.chatpal.user.User;
 import com.chatpal.user.UserRepository;
 import jakarta.persistence.EntityManager;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -84,9 +85,22 @@ class SimultaneousChangesTest {
     }
 
     @RepeatedTest(5)
+    void peopleCanAddEachOtherToNewGroupsAtTheSameMoment() throws Exception {
+        List<Callable<Long>> requests = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            requests.add(() -> createGroup(asha, ravi, meera));
+            requests.add(() -> createGroup(ravi, meera, asha));
+            requests.add(() -> createGroup(meera, asha, ravi));
+        }
+
+        for (long groupId : together(requests)) {
+            assertThat(rolesIn(groupId)).containsExactlyInAnyOrder(MemberRole.ADMIN, MemberRole.MEMBER, MemberRole.MEMBER);
+        }
+    }
+
+    @RepeatedTest(5)
     void aGroupStillHasAnAdminWhenTheAdminAndTheNextInLineLeaveTogether() throws Exception {
-        long groupId = idIn(send(asha, post("/api/conversations/group"),
-                "{\"name\": \"Trip\", \"memberIds\": [" + ravi.getId() + "]}").andExpect(status().isCreated()));
+        long groupId = createGroup(asha, ravi);
         send(asha, post("/api/conversations/" + groupId + "/members"), "{\"userIds\": [" + meera.getId() + "]}")
                 .andExpect(status().isOk());
 
@@ -98,6 +112,12 @@ class SimultaneousChangesTest {
     private long open(User user, User other) throws Exception {
         return idIn(send(user, post("/api/conversations/private"), "{\"userId\": " + other.getId() + "}")
                 .andExpect(status().isOk()));
+    }
+
+    private long createGroup(User creator, User... others) throws Exception {
+        List<Long> ids = Arrays.stream(others).map(User::getId).toList();
+        return idIn(send(creator, post("/api/conversations/group"), "{\"name\": \"Trip\", \"memberIds\": " + ids + "}")
+                .andExpect(status().isCreated()));
     }
 
     private Void leave(User user, long groupId) throws Exception {

@@ -83,30 +83,27 @@ public class ConversationService {
     }
 
     private Conversation createPrivateChat(long userId, long otherId) {
-        User creator = existingUser(userId);
-        User other = existingUser(otherId);
-        Conversation chat = conversations.save(Conversation.privateChat(creator, other));
-        members.save(new ConversationMember(chat, creator, MemberRole.MEMBER));
-        members.save(new ConversationMember(chat, other, MemberRole.MEMBER));
+        Map<Long, User> people = lockUsers(Set.of(userId, otherId));
+        Conversation chat = conversations.save(Conversation.privateChat(people.get(userId), people.get(otherId)));
+        for (User person : people.values()) {
+            members.save(new ConversationMember(chat, person, MemberRole.MEMBER));
+        }
         return chat;
     }
 
     @Transactional
     public ConversationView createGroup(long creatorId, String name, Collection<Long> memberIds) {
-        Set<Long> otherIds = new HashSet<>(memberIds);
-        otherIds.remove(creatorId);
-        if (otherIds.isEmpty()) {
+        Set<Long> ids = new HashSet<>(memberIds);
+        ids.add(creatorId);
+        if (ids.size() == 1) {
             throw ApiException.badRequest("Choose at least one other person.");
         }
-        requireRoomFor(1 + otherIds.size());
-        User creator = existingUser(creatorId);
-        List<User> others = existingUsers(otherIds);
+        requireRoomFor(ids.size());
+        Map<Long, User> people = lockUsers(ids);
 
-        Conversation group = conversations.save(Conversation.group(name, creator));
-        members.save(new ConversationMember(group, creator, MemberRole.ADMIN));
-        for (User other : others) {
-            members.save(new ConversationMember(group, other, MemberRole.MEMBER));
-        }
+        Conversation group = conversations.save(Conversation.group(name, people.get(creatorId)));
+        people.forEach((id, person) -> members.save(
+                new ConversationMember(group, person, id == creatorId ? MemberRole.ADMIN : MemberRole.MEMBER)));
         return view(group, creatorId);
     }
 
@@ -130,7 +127,7 @@ public class ConversationService {
         current.forEach(member -> addedIds.remove(member.getUser().getId()));
         requireRoomFor(current.size() + addedIds.size());
 
-        for (User user : existingUsers(addedIds)) {
+        for (User user : lockUsers(addedIds).values()) {
             ConversationMember added = new ConversationMember(group, user, MemberRole.MEMBER);
             // Earlier messages can be read, but do not count as unread.
             added.markReadUpTo(group.getLastSeq());
@@ -185,16 +182,13 @@ public class ConversationService {
         }
     }
 
-    private User existingUser(long id) {
-        return existingUsers(Set.of(id)).getFirst();
-    }
-
-    private List<User> existingUsers(Set<Long> ids) {
-        List<User> found = users.findAllById(ids);
+    /** The people with these ids, locked until the transaction ends. */
+    private Map<Long, User> lockUsers(Set<Long> ids) {
+        List<User> found = users.findLockedByIdInOrderById(ids);
         if (found.size() < ids.size()) {
             throw ApiException.notFound("That account no longer exists.");
         }
-        return found;
+        return found.stream().collect(Collectors.toMap(User::getId, Function.identity()));
     }
 
     private ConversationView view(Conversation conversation, long viewerId) {
