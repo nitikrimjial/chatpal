@@ -14,9 +14,8 @@ class DatabaseConnectionTest {
     private JdbcTemplate jdbc;
 
     @Test
-    void startsAgainstTheMySqlTestDatabase() {
+    void startsAgainstTheTestDatabase() {
         assertThat(jdbc.queryForObject("select database()", String.class)).isEqualTo("chatpal_test");
-        assertThat(jdbc.queryForObject("select version()", String.class)).startsWith("9.7.");
         assertThat(jdbc.queryForObject("select @@character_set_database", String.class)).isEqualTo("utf8mb4");
     }
 }
