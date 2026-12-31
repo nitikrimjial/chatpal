@@ -210,6 +210,5 @@ export function createPanels({ api, state, myId, onOpen, onChanged, onLeft }) {
     return {
         openGroup,
         refresh: () => group.open && refresh(),
-        startNewChat: () => byId("new-chat-button").click(),
     };
 }

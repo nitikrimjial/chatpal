@@ -2,6 +2,7 @@ package com.chatpal.config;
 
 import com.chatpal.security.JwtCookieFilter;
 import com.chatpal.security.LoginCookie;
+import com.chatpal.security.OpenConnections;
 import jakarta.servlet.DispatcherType;
 import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
@@ -37,7 +38,7 @@ public class SecurityConfig {
             PathPatternRequestMatcher.withDefaults().matcher("/api/**"), PathPatternRequestMatcher.withDefaults().matcher("/ws"));
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, LoginCookie loginCookie,
+    SecurityFilterChain securityFilterChain(HttpSecurity http, LoginCookie loginCookie, OpenConnections connections,
             @Value("${chatpal.secure-cookies}") boolean secureCookies) throws Exception {
         CookieCsrfTokenRepository csrfTokens = new CookieCsrfTokenRepository();
         csrfTokens.setCookieCustomizer(cookie -> cookie.secure(secureCookies).sameSite("Lax"));
@@ -74,7 +75,10 @@ public class SecurityConfig {
                             }
                         }))
                 .logout(logout -> logout
-                        .addLogoutHandler((request, response, user) -> loginCookie.clear(response))
+                        .addLogoutHandler((request, response, user) -> {
+                            loginCookie.clear(response);
+                            connections.closeAll(request);
+                        })
                         .logoutSuccessUrl("/login?loggedout"))
                 .headers(headers -> headers.contentSecurityPolicy(policy -> policy.policyDirectives(CONTENT_POLICY))
                         .withObjectPostProcessor(writeHeadersFirst()))

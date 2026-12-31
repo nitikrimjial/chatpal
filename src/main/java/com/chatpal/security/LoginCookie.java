@@ -34,8 +34,11 @@ public class LoginCookie {
     }
 
     public Optional<CurrentUser> read(HttpServletRequest request) {
-        Cookie cookie = WebUtils.getCookie(request, NAME);
-        return cookie == null ? Optional.empty() : jwt.read(cookie.getValue());
+        return token(request).flatMap(jwt::read);
+    }
+
+    Optional<String> token(HttpServletRequest request) {
+        return Optional.ofNullable(WebUtils.getCookie(request, NAME)).map(Cookie::getValue);
     }
 
     private void write(HttpServletResponse response, String value, Duration maxAge) {

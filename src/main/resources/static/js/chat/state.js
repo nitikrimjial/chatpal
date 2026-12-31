@@ -32,12 +32,37 @@ export class ChatState {
         return [...this.#conversations.values()].sort((a, b) => activity(b) - activity(a));
     }
 
-    setConversations(list) {
-        this.#conversations = new Map(list.map(conversation => [conversation.id, this.#keepNewer(conversation)]));
+    /** Events that arrived while the list was loading are applied to it again, because it may be older than they are. */
+    setConversations(list, events = []) {
+        // Empty private chats are only listed for the person who started them. Nobody can leave one, so ours stay.
+        const unlisted = [...this.#conversations.values()].filter(({ type }) => type === "PRIVATE");
+        this.#conversations = new Map([...unlisted, ...list.map(conversation => this.#keepNewer(conversation))]
+            .map(conversation => [conversation.id, conversation]));
+        events.forEach(event => this.#replay(event));
         for (const id of [...this.#threads.keys(), ...this.#pending.keys()]) {
             if (!this.#conversations.has(id)) {
                 this.remove(id);
             }
+        }
+    }
+
+    #replay({ type, data }) {
+        switch (type) {
+            case "MESSAGE":
+                this.applyMessage(data);
+                break;
+            case "READ":
+                this.applyRead(data);
+                break;
+            case "PRESENCE":
+                this.applyPresence(data);
+                break;
+            case "CONVERSATION":
+                this.putConversation(data);
+                break;
+            case "CONVERSATION_REMOVED":
+                this.remove(data.conversationId);
+                break;
         }
     }
 
@@ -67,6 +92,20 @@ export class ChatState {
     unread(id) {
         const conversation = this.get(id);
         return conversation ? Math.max(0, conversation.lastSeq - (this.member(id, this.#myId)?.lastReadSeq ?? 0)) : 0;
+    }
+
+    /** The number of the first message I have not read, or null. */
+    firstUnread(id) {
+        return this.unread(id) > 0 ? this.get(id).lastSeq - this.unread(id) + 1 : null;
+    }
+
+    /** What I have read according to this page but not according to a list that was just loaded. */
+    unsavedReads(list) {
+        return list.map(({ id, members }) => ({
+            conversationId: id,
+            seq: this.member(id, this.#myId)?.lastReadSeq ?? 0,
+            saved: members.find(({ userId }) => userId === this.#myId)?.lastReadSeq ?? 0,
+        })).filter(({ seq, saved }) => seq > saved).map(({ conversationId, seq }) => ({ conversationId, seq }));
     }
 
     unreadTotal() {
@@ -180,7 +219,8 @@ export class ChatState {
     }
 
     addPending(id, clientId, content) {
-        const waiting = { clientId, content, sentAt: new Date().toISOString(), after: this.newestLoaded(id), problem: null };
+        const after = Math.max(this.newestLoaded(id), this.get(id)?.lastSeq ?? 0);
+        const waiting = { clientId, content, sentAt: new Date().toISOString(), after, problem: null };
         this.#pending.set(id, [...this.pending(id), waiting]);
     }
 

@@ -6,7 +6,7 @@ A chat application for private and group conversations, built with Java and Spri
 
 The free server sleeps after 15 minutes without visitors. The first visit after that takes about a minute to load.
 
-**Status:** you can register, chat privately or in groups, and see messages, typing, read ticks and online status live. A final review is still to come.
+You can register, chat privately or in groups, and see messages, typing, read ticks and online status live.
 
 ## Technology
 
@@ -23,7 +23,8 @@ The free server sleeps after 15 minutes without visitors. The first visit after 
 
 - Logging in sets a signed token that lasts 12 hours. It is kept in a cookie that page scripts cannot read, so the server stores no sessions.
 - Passwords are stored as BCrypt hashes. An unknown username takes as long to reject as a wrong password.
-- Five wrong passwords block that username for 15 minutes from the address they came from.
+- Five wrong passwords block that username for 15 minutes from the address they came from. Twenty block the address itself.
+- Logging out also ends the live connections that were opened with that login, and so does the end of the 12 hours.
 - Every form carries a CSRF token, and a content security policy allows only ChatPal's own files to load.
 
 ## Conversations API
@@ -39,7 +40,7 @@ All addresses need a logged-in user and return JSON. Requests that change someth
 | `PATCH /api/conversations/{id}` | Renames a group |
 | `POST /api/conversations/{id}/members` | Adds people to a group |
 | `DELETE /api/conversations/{id}/members/{userId}` | Removes someone, or leaves the group |
-| `GET /api/conversations/{id}/messages` | Reads messages, 30 at a time by default. `beforeSeq` loads older ones, `afterSeq` newer ones |
+| `GET /api/conversations/{id}/messages` | Reads messages, 30 at a time by default. `limit` allows up to 100, `beforeSeq` loads older ones, `afterSeq` newer ones |
 
 - Someone outside a conversation gets the same "not found" answer as for one that does not exist.
 - Only a group's admin can rename it or change its members. If the admin leaves, the person who has been in the group longest takes over.
@@ -52,6 +53,7 @@ A page connects to `/ws` with its login cookie, using STOMP over WebSocket, and 
 
 | Page sends | Body | Members receive |
 |---|---|---|
+| `/app/ready` | | Only the page that asked: `READY`, once its events arrive |
 | `/app/message.send` | `conversationId`, `content`, `clientId` | `MESSAGE` with the saved message |
 | `/app/typing` | `conversationId` | `TYPING`, except for the person typing |
 | `/app/read` | `conversationId`, `seq` | `READ` with how far that person has read |
@@ -63,6 +65,7 @@ The server also sends `PRESENCE` when someone goes online or offline, `CONVERSAT
 - Read positions only move forward, even when several pages report at once.
 - Someone is online while they have a page open. Going offline waits 5 seconds, so reloading a page does not show.
 - Pages can only listen to their own events, and only ChatPal's own pages can connect.
+- One person can have 20 connections open. A connection that keeps sending more than 20 requests a second is closed.
 - Who is online is kept in memory, so the application runs as a single instance.
 
 ## The chat page
@@ -80,7 +83,7 @@ The server also sends `PRESENCE` when someone goes online or offline, `CONVERSAT
 
 - After a lost connection the page reconnects by itself and loads what it missed.
 - Messages are numbered, so the page notices a missing one and fetches it instead of showing a gap.
-- A message counts as read once the end of the conversation has been on the screen.
+- A message counts as read once the end of the conversation has been on the screen of a visible page.
 - A message the server did not confirm is marked, and the writer decides whether to send it again. The page never resends on its own, because the first try may have arrived.
 
 ## Database
@@ -96,21 +99,32 @@ Messages are numbered 1, 2, 3 and so on within each conversation. The number is 
 
 ## Run it locally
 
-You need Java 21 and MySQL 9.7.
+You need Java 21 and MySQL 9.7, with MySQL running. The commands are for PowerShell on Windows.
 
-1. Copy `.env.example` to `.env`. Set `DB_PASSWORD` to at least 16 letters and digits, and `JWT_SECRET` to at least 32 random characters.
-2. Create the databases. The script asks for your MySQL root password.
+1. Get the code. Run everything below from the project folder, because ChatPal reads its settings from there.
+
+   ```powershell
+   git clone https://github.com/nitikrimjial/chatpal.git
+   cd chatpal
+   ```
+
+2. Copy `.env.example` to `.env`. Set `DB_PASSWORD` to at least 16 letters and digits, and `JWT_SECRET` to at least 32 random characters.
+3. Create the databases. The script asks for your MySQL root password.
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\create-databases.ps1
    ```
 
-3. Start ChatPal and open http://localhost:8080.
+4. Build ChatPal, which also runs the server tests. Then start it and open http://localhost:8080.
 
    ```powershell
    .\mvnw.cmd package
    java -jar target\chatpal.war
    ```
+
+On macOS or Linux, use `./mvnw` instead of `.\mvnw.cmd`. The script in step 3 only runs on Windows, so create the databases `chatpal` and `chatpal_test` yourself, along with a MySQL user that has all rights on both.
+
+To chat with yourself, log in as the second person in a private window. Two tabs of the same window share one login.
 
 ## Tests
 
@@ -124,11 +138,11 @@ The page scripts have their own tests, which need Node.js 22 or newer:
 node --test "src/test/js/*.test.js"
 ```
 
-The server tests use a real database, `chatpal_test`, and never touch the development one. Each push to `main` runs the server tests on both MySQL and TiDB, runs the page tests and builds the Docker image.
+The server tests use a real database, `chatpal_test`, and never touch the development one. Each push to `main` and each pull request runs the server tests on both MySQL and TiDB, runs the page tests and builds the Docker image.
 
 ## Deployment
 
-`render.yaml` describes the service. Render builds the `Dockerfile` and deploys once the checks pass. These values are set on Render, never in the repository:
+`render.yaml` describes the service. Render builds the `Dockerfile` and deploys once the checks pass. The `chatpal` database has to exist before the first start. These values are set on Render, never in the repository:
 
 | Variable | Value |
 |---|---|

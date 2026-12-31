@@ -13,6 +13,8 @@ public record ChatEvent(Type type, Object data) {
         /** A conversation is new to the user or has changed. The data is the whole conversation. */
         CONVERSATION,
         CONVERSATION_REMOVED,
+        /** The answer to a page that asked whether its connection works. There is no data. */
+        READY,
         /** Something the user sent was refused. */
         ERROR
     }

@@ -121,6 +121,15 @@ class AccountFlowTest {
                 .andExpect(status().isTooManyRequests()).andExpect(cookie().doesNotExist(COOKIE));
     }
 
+    /** The database ignores accents, so other spellings would otherwise be counted as other usernames. */
+    @Test
+    void onlyTheExactUsernameLogsIn() throws Exception {
+        register("Asha K", "spelled", "correct horse");
+
+        login("sp\u00e9lled", "correct horse").andExpect(status().isUnauthorized());
+        login("x".repeat(5000), "correct horse").andExpect(status().isUnauthorized());
+    }
+
     @Test
     void aFakeTokenIsNotAccepted() throws Exception {
         mvc.perform(get("/").cookie(new Cookie(COOKIE, "made.up.token"))).andExpect(redirectedUrl("/login"));

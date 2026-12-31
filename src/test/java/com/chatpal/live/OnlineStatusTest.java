@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
 import com.chatpal.live.ChatClient.Event;
+import com.chatpal.presence.PresenceService;
 import com.chatpal.security.CurrentUser;
 import com.chatpal.security.JwtService;
 import com.chatpal.user.User;
@@ -15,6 +16,7 @@ import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +25,8 @@ class OnlineStatusTest extends LiveTest {
 
     @Autowired
     private JwtService tokens;
+    @Autowired
+    private PresenceService presence;
 
     @Test
     void isSentToPeopleWhoShareAConversation() throws Exception {
@@ -92,6 +96,15 @@ class OnlineStatusTest extends LiveTest {
         ashas.next("PRESENCE");
 
         assertThat(statusOf(ravi, trip).getFirst()).isEqualTo(true);
+    }
+
+    @Test
+    void ignoresAConnectionThatIsReportedAfterItHasAlreadyEnded() throws Exception {
+        presence.disconnected(ravi.getId(), "page");
+        presence.connected(ravi.getId(), "page");
+        TimeUnit.MILLISECONDS.sleep(200);
+
+        assertThat(presence.isOnline(ravi.getId())).isFalse();
     }
 
     /** "online" and "lastSeenAt", as Asha's page loads them. */

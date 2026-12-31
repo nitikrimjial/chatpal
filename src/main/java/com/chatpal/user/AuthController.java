@@ -42,17 +42,17 @@ public class AuthController {
     @PostMapping("/login")
     public String login(@RequestParam(defaultValue = "") String username, @RequestParam(defaultValue = "") String password,
             HttpServletRequest request, HttpServletResponse response, Model model) {
-        String name = UserService.normalize(username);
+        String name = UserService.loginName(username);
         String address = request.getRemoteAddr();
         if (limiter.isBlocked(name, address)) {
             return loginFailed(HttpStatus.TOO_MANY_REQUESTS, "Too many wrong passwords. Wait 15 minutes, then try again.",
-                    name, response, model);
+                    username, response, model);
         }
         Optional<User> user = users.authenticate(name, password);
         if (user.isEmpty()) {
             limiter.recordFailure(name, address);
             return loginFailed(HttpStatus.UNAUTHORIZED, "That username and password don't match. Check both and try again.",
-                    name, response, model);
+                    username, response, model);
         }
         limiter.recordSuccess(name, address);
         return logIn(user.get(), response);

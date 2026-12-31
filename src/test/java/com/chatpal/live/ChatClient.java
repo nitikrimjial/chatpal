@@ -59,19 +59,10 @@ final class ChatClient {
         });
     }
 
-    /** Subscriptions are not confirmed, so ask for an error until one comes back. */
+    /** Subscriptions are not confirmed, but whatever is sent after one is only handled once it works. */
     private void waitUntilListening() throws InterruptedException {
-        for (int attempt = 0; attempt < 50; attempt++) {
-            sendMessage(0, "", "ready?");
-            String event = received.poll(100, TimeUnit.MILLISECONDS);
-            if (event != null) {
-                while (event != null) {
-                    event = received.poll(100, TimeUnit.MILLISECONDS);
-                }
-                return;
-            }
-        }
-        throw new AssertionError("No events arrive on this connection");
+        send("/app/ready", "{}");
+        next("READY");
     }
 
     void sendMessage(long conversationId, String content, String clientId) {
@@ -111,6 +102,18 @@ final class ChatClient {
         List<String> events = new ArrayList<>();
         received.drainTo(events);
         return events.stream().map(Event::new).toList();
+    }
+
+    /** Waits until the server has ended this connection. */
+    boolean isClosedByServer() throws InterruptedException {
+        for (int attempt = 0; attempt < 50 && session.isConnected(); attempt++) {
+            TimeUnit.MILLISECONDS.sleep(100);
+        }
+        return !session.isConnected();
+    }
+
+    boolean isOpen() {
+        return session.isConnected();
     }
 
     void close() {

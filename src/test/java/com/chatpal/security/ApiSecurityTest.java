@@ -3,6 +3,7 @@ package com.chatpal.security;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.chatpal.ApiTest;
@@ -32,5 +33,11 @@ class ApiSecurityTest extends ApiTest {
         mvc.perform(post("/api/conversations/group").cookie(login)
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isForbidden()).andExpect(header().doesNotExist("Location"));
+    }
+
+    @Test
+    void hugeRequestsAreNotReadToTheEnd() throws Exception {
+        as(user("asha", "Asha"), post("/api/conversations/group"), "{\"name\": \"" + "x".repeat(100_000) + "\"}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("Failed to read request"));
     }
 }

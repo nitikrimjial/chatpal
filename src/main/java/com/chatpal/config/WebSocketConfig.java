@@ -1,5 +1,6 @@
 package com.chatpal.config;
 
+import com.chatpal.security.OpenConnections;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.messaging.Message;
@@ -13,6 +14,7 @@ import org.springframework.scheduling.TaskScheduler;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
+import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
 
 /**
  * Live connections. Browsers connect to /ws with their login cookie, send to /app/... and receive everything on
@@ -29,16 +31,23 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     // Browsers slow down pages in the background to one heartbeat a minute.
     private static final long HEARTBEAT_FROM_BROWSER = 60_000;
 
+    private final OpenConnections connections;
     private final TaskScheduler scheduler;
 
-    public WebSocketConfig(@Lazy TaskScheduler messageBrokerTaskScheduler) {
+    public WebSocketConfig(OpenConnections connections, @Lazy TaskScheduler messageBrokerTaskScheduler) {
+        this.connections = connections;
         this.scheduler = messageBrokerTaskScheduler;
     }
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
-        registry.addEndpoint("/ws");
+        registry.addEndpoint("/ws").addInterceptors(connections);
         registry.setPreserveReceiveOrder(true);
+    }
+
+    @Override
+    public void configureWebSocketTransport(WebSocketTransportRegistration registration) {
+        registration.addDecoratorFactory(connections);
     }
 
     @Override

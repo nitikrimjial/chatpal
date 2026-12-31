@@ -111,10 +111,6 @@ public class Conversation {
         return lastSeq;
     }
 
-    public User getCreatedBy() {
-        return createdBy;
-    }
-
     public Instant getCreatedAt() {
         return createdAt;
     }

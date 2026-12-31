@@ -108,8 +108,4 @@ public class ConversationMember implements Persistable<MemberId> {
     public long getLastReadSeq() {
         return lastReadSeq;
     }
-
-    public Instant getJoinedAt() {
-        return joinedAt;
-    }
 }

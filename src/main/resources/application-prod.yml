@@ -14,7 +14,8 @@ spring:
     resources:
       cache:
         cachecontrol:
-          max-age: 1h
+          # Browsers keep scripts and styles but ask whether they have changed, so an update never mixes old and new.
+          no-cache: true
 
 server:
   tomcat:

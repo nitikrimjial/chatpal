@@ -94,7 +94,7 @@ a:hover { text-decoration-thickness: 2px; }
     @keyframes arrive { from { opacity: 0; transform: translateY(.5rem); } }
 }
 
-/* Simple pages: home and errors */
+/* The error page */
 .app-bar { background: var(--sky); padding-block: .875rem; }
 .app-bar .container { display: flex; justify-content: space-between; align-items: center; min-height: 2.5rem; }
 .notice { padding-block: 3rem; }

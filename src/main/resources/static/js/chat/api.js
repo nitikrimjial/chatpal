@@ -1,5 +1,7 @@
 // Calls to ChatPal's JSON API.
 
+const NO_ANSWER_AFTER = 30_000;
+
 export class ApiError extends Error {
 }
 
@@ -11,6 +13,7 @@ export function createApi(csrfToken) {
                 method,
                 headers: { "X-XSRF-TOKEN": csrfToken, ...(body && { "Content-Type": "application/json" }) },
                 body: body && JSON.stringify(body),
+                signal: AbortSignal.timeout(NO_ANSWER_AFTER),
             });
         } catch {
             throw new ApiError("ChatPal can't be reached. Check your connection and try again.");

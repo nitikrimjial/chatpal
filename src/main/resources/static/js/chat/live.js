@@ -19,8 +19,16 @@ export function connectLive({ onUp, onDown, onEvent, beforeRetry }) {
         },
         onConnect() {
             wasDown = false;
-            client.subscribe("/user/queue/events", frame => onEvent(JSON.parse(frame.body)));
-            onUp();
+            client.subscribe("/user/queue/events", frame => {
+                const event = JSON.parse(frame.body);
+                if (event.type === "READY") {
+                    onUp();
+                } else {
+                    onEvent(event);
+                }
+            });
+            // Answered once events reach us. Whatever is loaded after that cannot miss a message.
+            client.publish({ destination: "/app/ready", body: "{}" });
         },
         onWebSocketClose() {
             wasDown = true;

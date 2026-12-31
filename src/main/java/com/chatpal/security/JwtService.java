@@ -49,9 +49,18 @@ public class JwtService {
 
     /** Empty if the token is expired, altered, or not one of ours. */
     public Optional<CurrentUser> read(String token) {
+        return claims(token).map(claims ->
+                new CurrentUser(Long.parseLong(claims.getSubject()), claims.get("username", String.class)));
+    }
+
+    /** Empty for the same tokens as {@link #read}. */
+    public Optional<Instant> expiresAt(String token) {
+        return claims(token).map(claims -> claims.getExpiration().toInstant());
+    }
+
+    private Optional<Claims> claims(String token) {
         try {
-            Claims claims = parser.parseSignedClaims(token).getPayload();
-            return Optional.of(new CurrentUser(Long.parseLong(claims.getSubject()), claims.get("username", String.class)));
+            return Optional.of(parser.parseSignedClaims(token).getPayload());
         } catch (JwtException | IllegalArgumentException e) {
             return Optional.empty();
         }

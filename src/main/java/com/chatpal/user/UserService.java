@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class UserService {
 
+    static final String USERNAME = "[a-z0-9_]{3,30}";
     private static final int MAX_SEARCH_RESULTS = 20;
 
     private final UserRepository users;
@@ -58,6 +59,15 @@ public class UserService {
     @Transactional
     public void recordLastSeen(long userId, Instant at) {
         users.findById(userId).ifPresent(user -> user.setLastSeenAt(at));
+    }
+
+    /**
+     * The username to log in with, or "" if nobody can have it. The database ignores accents, so other spellings of a
+     * name would find its account and get their own set of guesses.
+     */
+    public static String loginName(String typed) {
+        String name = normalize(typed);
+        return name.matches(USERNAME) ? name : "";
     }
 
     /** The form a username is stored in, whatever was typed. */

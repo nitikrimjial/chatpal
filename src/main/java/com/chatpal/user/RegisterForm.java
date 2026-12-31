@@ -9,7 +9,7 @@ public record RegisterForm(
         @Size(max = 60, message = "Use 60 characters or fewer")
         String displayName,
 
-        @Pattern(regexp = "[a-z0-9_]{3,30}", message = "Use 3 to 30 letters, numbers or underscores")
+        @Pattern(regexp = UserService.USERNAME, message = "Use 3 to 30 letters, numbers or underscores")
         String username,
 
         @ValidPassword

@@ -18,11 +18,20 @@ spring:
       prefix: /WEB-INF/jsp/
       suffix: .jsp
 
+  jackson:
+    factory:
+      constraints:
+        read:
+          # No request needs more than this, and larger ones would use up a small server's memory.
+          max-document-length: 65536
+
 server:
   port: ${PORT:8080}
+  tomcat:
+    max-http-form-post-size: 16KB
   servlet:
     context-parameters:
-      # Bytes per incoming live message. The default is too small to answer an overlong message with an error.
+      # Characters per incoming live message. The default is too small to answer an overlong message with an error.
       "[org.apache.tomcat.websocket.textBufferSize]": 16384
 
 chatpal:

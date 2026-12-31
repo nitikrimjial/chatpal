@@ -200,6 +200,60 @@ test("a list that was loaded before the latest events does not undo them", () =>
     assert.equal(state.unread(TRIP), 0);
 });
 
+test("a private chat the other person started stays, though the list leaves it out until someone writes", () => {
+    state.putConversation({ ...group(), id: 11, type: "PRIVATE" });
+    state.addPending(11, "a1", "Hello");
+
+    state.setConversations([group()]);
+
+    assert.equal(state.get(11).type, "PRIVATE");
+    assert.equal(state.pending(11).length, 1);
+});
+
+test("what happened while the list was loading is not undone by it", () => {
+    const events = [
+        { type: "CONVERSATION", data: { ...group(), id: 11 } },
+        { type: "MESSAGE", data: { message: { ...message(RAVI, 1), conversationId: 11 }, clientId: null } },
+        { type: "PRESENCE", data: { userId: RAVI, online: true, lastSeenAt: null } },
+        { type: "CONVERSATION_REMOVED", data: { conversationId: 12 } },
+    ];
+
+    state.setConversations([group(), { ...group(), id: 12 }], events);
+
+    assert.equal(state.get(11).lastMessage.seq, 1);
+    assert.equal(state.member(TRIP, RAVI).online, true);
+    assert.equal(state.get(12), undefined);
+});
+
+test("a message sent before its chat was loaded again is recognised when it arrived", () => {
+    state.setConversations([{ ...group(), lastSeq: 1 }]);
+    state.addPending(TRIP, "a1", "Hello");
+
+    state.openThread(TRIP, [message(ASHA, 1, "Hello")], 30);
+    state.settleArrived(TRIP);
+    assert.equal(state.pending(TRIP).length, 1);
+
+    state.addNewer(TRIP, [message(ASHA, 2, "Hello")]);
+    state.settleArrived(TRIP);
+    assert.equal(state.pending(TRIP).length, 0);
+});
+
+test("the first unread message is the one after the last I read", () => {
+    assert.equal(state.firstUnread(TRIP), null);
+    state.applyMessage(from(ASHA, 1));
+    state.applyMessage(from(RAVI, 2));
+    state.applyMessage(from(RAVI, 3));
+
+    assert.equal(state.firstUnread(TRIP), 2);
+});
+
+test("read positions the server never heard about are found", () => {
+    state.applyMessage(from(RAVI, 1));
+    state.applyRead({ conversationId: TRIP, userId: ASHA, lastReadSeq: 1 });
+
+    assert.deepEqual(state.unsavedReads([group(), { ...group(), id: 11 }]), [{ conversationId: TRIP, seq: 1 }]);
+});
+
 function group() {
     return {
         id: TRIP, type: "GROUP", title: "Trip", lastSeq: 0, lastMessage: null, createdAt: "2026-01-01T10:00:00Z",

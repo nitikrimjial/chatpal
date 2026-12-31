@@ -5,7 +5,6 @@ import org.springframework.messaging.MessageHeaders;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
-import org.springframework.messaging.simp.user.SimpSession;
 import org.springframework.messaging.simp.user.SimpUser;
 import org.springframework.messaging.simp.user.SimpUserRegistry;
 import org.springframework.stereotype.Component;
@@ -38,12 +37,16 @@ public class LiveEvents {
         });
     }
 
+    /** Sends an event to a single page. */
+    public void answer(String username, String pageId, ChatEvent event) {
+        messaging.convertAndSendToUser(username, "/queue/events", event, onlyTo(pageId));
+    }
+
     private void deliver(Collection<String> usernames, ChatEvent event) {
         for (String username : usernames) {
             SimpUser user = connected.getUser(username);
             if (user != null) {
-                user.getSessions().forEach(page -> messaging.convertAndSendToUser(
-                        username, "/queue/events", event, onlyTo(page)));
+                user.getSessions().forEach(page -> answer(username, page.getId(), event));
             }
         }
     }
@@ -52,9 +55,9 @@ public class LiveEvents {
      * Each page gets a message of its own. Spring can send one message to all of a user's pages, but fails after the
      * first page when it also has to keep messages in order (setPreservePublishOrder).
      */
-    private static MessageHeaders onlyTo(SimpSession page) {
+    private static MessageHeaders onlyTo(String pageId) {
         SimpMessageHeaderAccessor headers = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
-        headers.setSessionId(page.getId());
+        headers.setSessionId(pageId);
         headers.setLeaveMutable(true);
         return headers.getMessageHeaders();
     }

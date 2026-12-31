@@ -22,7 +22,7 @@ test("the list shows a time today and a day before that", () => {
 test("last seen reads like a sentence", () => {
     assert.match(lastSeen(local("2026-01-15T09:05:00"), NOW), /^Last seen today at 9:05/);
     assert.match(lastSeen(local("2026-01-14T09:05:00"), NOW), /^Last seen yesterday at 9:05/);
-    assert.match(lastSeen(local("2026-01-02T09:05:00"), NOW), /^Last seen (on )?.*2/);
+    assert.match(lastSeen(local("2026-01-02T09:05:00"), NOW), /^Last seen (on )?(2 Jan|Jan 2)\b/);
     assert.equal(lastSeen(null, NOW), "Offline");
 });
 

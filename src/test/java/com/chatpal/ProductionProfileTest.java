@@ -47,6 +47,22 @@ class ProductionProfileTest {
         assertThat(get("/").headers().firstValue("Location")).hasValue("/login");
     }
 
+    /** Otherwise a browser could run a new script together with an old one after an update. */
+    @Test
+    void browsersAskWhetherScriptsHaveChanged() throws Exception {
+        HttpResponse<String> script = get("/js/chat/main.js");
+        assertThat(script.headers().firstValue("Cache-Control")).hasValue("no-cache");
+
+        String changed = script.headers().firstValue("Last-Modified").orElseThrow();
+        assertThat(client.send(proxied("/js/chat/main.js").header("If-Modified-Since", changed).build(),
+                HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(304);
+    }
+
+    @Test
+    void refusesHugeForms() throws Exception {
+        assertThat(logIn("x".repeat(50_000), "203.0.113.9", "192.0.2.1")).isEqualTo(413);
+    }
+
     @Test
     void oneVisitorsWrongPasswordsDoNotLockOutEveryone() throws Exception {
         for (int i = 0; i < 20; i++) {

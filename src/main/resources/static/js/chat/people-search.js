@@ -1,6 +1,7 @@
 // A field that finds people by username as you type.
 
-import { element, face } from "./dom.js";
+import { element, face, hidden } from "./dom.js";
+import { plural } from "./format.js";
 
 const PAUSE = 250;
 
@@ -23,7 +24,7 @@ export function peopleSearch(root, { api, onPick, isLeftOut = () => false }) {
             const found = await api.findPeople(text);
             if (request === latest) {
                 const offered = found.filter(person => !isLeftOut(person.id));
-                show(offered, offered.length ? "" : found.length
+                show(offered, offered.length ? hidden(`${plural(offered.length, "person", "people")} found`) : found.length
                     ? "They're already added." : `No one else has a username that starts with “${text}”.`);
             }
         } catch (problem) {
@@ -34,7 +35,7 @@ export function peopleSearch(root, { api, onPick, isLeftOut = () => false }) {
     }
 
     function show(people, message) {
-        note.textContent = message;
+        note.replaceChildren(message);
         results.replaceChildren(...people.map(person => element("li", {},
             element("button", { type: "button", class: "person person-button", onclick: () => onPick(person) },
                 face(person.id, person.displayName, { small: true }),

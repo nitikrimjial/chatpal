@@ -1,7 +1,7 @@
 // The chat page: draws the list and the open conversation, and keeps both up to date.
 
 import { createApi } from "./api.js";
-import { element, face, hidden, icon, showItems } from "./dom.js";
+import { element, face, hidden, icon, setText, showItems } from "./dom.js";
 import { clockTime, dayLabel, lastSeen, listTime, plural } from "./format.js";
 import { connectLive } from "./live.js";
 import { createPanels } from "./panels.js";
@@ -13,6 +13,7 @@ const MAX_PAGE = 100;
 const MAX_LENGTH = 2000;
 const TYPING_EVERY = 2000;
 const NO_ANSWER_AFTER = 15_000;
+const TRY_AGAIN_AFTER = 5000;
 
 const byId = id => document.getElementById(id);
 const app = byId("chat-app");
@@ -29,10 +30,16 @@ let listProblem = "";
 let listNews = "";
 let threadProblem = "";
 let atBottom = true;
+// Whether the open conversation has been scrolled to where reading starts.
+let placed = false;
 let cameFromList = false;
 let lastTypingSent = 0;
 let typingTimer;
 let loadingOlder = false;
+let refreshing = false;
+let refreshAgain = false;
+let eventsWhileLoading = null;
+const loading = new Map();
 const catchingUp = new Set();
 const drafts = new Map();
 
@@ -50,6 +57,18 @@ const panels = createPanels({
     onLeft: removeConversation,
 });
 
+// Logging in as someone else in another tab replaces the login of this one too.
+try {
+    localStorage.setItem("chatpal-user", myId);
+    window.addEventListener("storage", ({ key, newValue }) => {
+        if (key === "chatpal-user" && newValue !== String(myId)) {
+            location.reload();
+        }
+    });
+} catch {
+    // The browser does not let pages store anything.
+}
+
 const live = connectLive({
     async onUp() {
         showConnection("");
@@ -64,20 +83,79 @@ const live = connectLive({
 // ---- Loading ----
 
 async function refreshEverything() {
+    refreshAgain = true;
+    if (refreshing) {
+        return;
+    }
+    refreshing = true;
+    while (refreshAgain) {
+        refreshAgain = false;
+        await loadEverything();
+    }
+    refreshing = false;
+}
+
+async function loadEverything() {
+    const wasOpen = openId;
+    const hadUnread = state.unread(openId) > 0;
+    eventsWhileLoading = [];
     try {
-        state.setConversations(await api.conversations());
+        const list = await api.conversations();
+        state.unsavedReads(list).forEach(read => live.send("read", read));
+        state.setConversations(list, eventsWhileLoading);
         listLoaded = true;
         listProblem = "";
-        state.closeThreadsExcept(openId);
-        if (openId !== null && state.thread(openId)) {
-            await catchUp(openId);
-            state.settleArrived(openId);
-        }
     } catch (problem) {
         listProblem = problem.message;
+        // Without a connection, the next one refreshes everything.
+        setTimeout(() => live.connected && refreshEverything(), TRY_AGAIN_AFTER);
+    } finally {
+        eventsWhileLoading = null;
+    }
+    if (!listProblem) {
+        state.closeThreadsExcept(openId);
+        if (openId !== null && openId === wasOpen && !hadUnread) {
+            firstUnread = state.firstUnread(openId);
+        }
     }
     followAddress();
     draw();
+    if (openId !== null && openId === wasOpen) {
+        await loadThread(openId);
+    }
+}
+
+/** Loads the latest messages of a conversation, or only the missing ones if we already have some. */
+function loadThread(id) {
+    if (!loading.has(id)) {
+        loading.set(id, loadMissing(id).finally(() => loading.delete(id)));
+    }
+    return loading.get(id);
+}
+
+async function loadMissing(id) {
+    if (!state.thread(id)) {
+        const limit = Math.min(MAX_PAGE, Math.max(PAGE, state.unread(id) + 10));
+        let problemNow = "";
+        try {
+            const messages = await api.messages(id, { limit });
+            if (state.get(id)) {
+                state.openThread(id, messages, limit);
+            }
+        } catch (problem) {
+            problemNow = problem.message;
+            setTimeout(() => id === openId && !state.thread(id) && loadThread(id), TRY_AGAIN_AFTER);
+        }
+        if (id === openId) {
+            threadProblem = problemNow;
+        }
+    }
+    await catchUp(id);
+    state.settleArrived(id);
+    if (id === openId) {
+        draw();
+        startReading();
+    }
 }
 
 /** Loads the messages after the newest one we have, until none are missing. */
@@ -121,6 +199,7 @@ async function loadOlder() {
         }
     } catch {
         // Scrolling again tries again.
+        return;
     } finally {
         loadingOlder = false;
     }
@@ -158,40 +237,36 @@ async function open(id) {
     openId = id;
     listNews = "";
     threadProblem = "";
-    const unread = state.unread(id);
-    firstUnread = unread > 0 ? state.get(id).lastSeq - unread + 1 : null;
+    firstUnread = state.firstUnread(id);
     // With unread messages, start at the first of them. They only count as read once the end is reached.
-    atBottom = unread === 0;
+    atBottom = firstUnread === null;
+    placed = false;
     draft.value = drafts.get(id) ?? "";
     fitDraft();
     byId("messages").replaceChildren();
     draw();
-    // On a touch screen, focusing the message box would bring up the keyboard over the messages.
-    (matchMedia("(pointer: fine)").matches ? draft : byId("conversation-title")).focus();
+    focusOnConversation();
 
-    if (!state.thread(id)) {
-        const limit = Math.min(MAX_PAGE, Math.max(PAGE, unread + 10));
-        try {
-            const messages = await api.messages(id, { limit });
-            if (!state.thread(id) && state.get(id)) {
-                state.openThread(id, messages, limit);
-            }
-        } catch (problem) {
-            if (id === openId) {
-                threadProblem = problem.message;
-            }
-        }
-        if (id !== openId) {
-            return;
-        }
-        draw();
+    await loadThread(id);
+}
+
+/** Once the messages are there, goes to the first unread one. */
+function startReading() {
+    if (placed || !state.thread(openId)) {
+        return;
     }
-    await catchUp(id);
-    if (id === openId && !atBottom) {
+    if (!atBottom) {
         const line = scroller.querySelector(".unread-line");
-        scroller.scrollTop = line ? line.offsetTop - scroller.offsetTop - 16 : scroller.scrollHeight;
-        noticeScroll();
+        // Without a line, the first unread message is further back than what was loaded.
+        scroller.scrollTop = line ? line.offsetTop - scroller.offsetTop - 16 : 0;
     }
+    placed = true;
+    noticeScroll();
+}
+
+/** On a touch screen, focusing the message box would bring up the keyboard over the messages. */
+function focusOnConversation() {
+    (matchMedia("(pointer: fine)").matches ? draft : byId("conversation-title")).focus();
 }
 
 function close() {
@@ -229,6 +304,7 @@ byId("back").addEventListener("click", event => {
 // ---- Live events ----
 
 function handle({ type, data }) {
+    eventsWhileLoading?.push({ type, data });
     switch (type) {
         case "MESSAGE":
             receive(data);
@@ -255,6 +331,7 @@ function handle({ type, data }) {
         }
         case "ERROR":
             state.failPending(data.clientId, `Not sent. ${data.detail}`);
+            announce(`Not sent. ${data.detail}`);
             break;
     }
     draw();
@@ -263,6 +340,7 @@ function handle({ type, data }) {
 function receive(event) {
     const { message } = event;
     const id = message.conversationId;
+    const hadUnread = state.unread(id) > 0;
     const result = state.applyMessage(event);
     if (result === "unknown") {
         // Someone just started a private chat with us.
@@ -270,10 +348,16 @@ function receive(event) {
     } else if (result === "gap") {
         catchUp(id).then(markRead);
     }
-    if (id === openId && message.senderId !== myId) {
-        if (!atBottom || document.hidden) {
-            firstUnread ??= message.seq;
-        }
+    if (id !== openId) {
+        return;
+    }
+    if (!hadUnread) {
+        firstUnread = atBottom && !document.hidden ? null : state.firstUnread(id);
+    }
+    if (!state.thread(id)) {
+        loadThread(id);
+    }
+    if (message.senderId !== myId) {
         announce(`${message.senderName}: ${message.content}`);
     }
 }
@@ -323,7 +407,9 @@ function sendMessage(content) {
     live.send("message.send", { conversationId: id, content, clientId });
     setTimeout(() => {
         if (state.pending(id).some(waiting => waiting.clientId === clientId && !waiting.problem)) {
-            state.failPending(clientId, "ChatPal didn't confirm this message, so it may not have been sent.");
+            const problem = "ChatPal didn't confirm this message, so it may not have been sent.";
+            state.failPending(clientId, problem);
+            announce(problem);
             draw();
         }
     }, NO_ANSWER_AFTER);
@@ -366,6 +452,10 @@ function keepDraft() {
 scroller.addEventListener("scroll", noticeScroll, { passive: true });
 
 function noticeScroll() {
+    // Emptying the list also scrolls it, which says nothing about what has been read.
+    if (!placed) {
+        return;
+    }
     atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
     if (scroller.scrollTop < 200) {
         loadOlder();
@@ -377,7 +467,7 @@ function noticeScroll() {
 byId("jump").addEventListener("click", () => {
     scroller.scrollTop = scroller.scrollHeight;
     noticeScroll();
-    draft.focus();
+    focusOnConversation();
 });
 
 // Keep the newest message in view when the message box grows or a keyboard opens.
@@ -423,12 +513,8 @@ function drawList() {
         };
     }));
 
-    const note = byId("list-note");
-    const text = listProblem || listNews || (!listLoaded ? "Loading your chats…"
-        : conversations.length === 0 ? "You have no chats yet. Start one with someone whose username you know." : "");
-    if (note.textContent !== text) {
-        note.textContent = text;
-    }
+    setText(byId("list-note"), listProblem || listNews || (!listLoaded ? "Loading your chats…"
+        : conversations.length === 0 ? "You have no chats yet. Start one with someone whose username you know." : ""));
     byId("nothing-open").firstElementChild.textContent = !listLoaded ? ""
         : conversations.length ? "Choose a chat to read it here." : "Your messages will appear here.";
     const total = state.unreadTotal();
@@ -455,7 +541,7 @@ function drawConversation() {
     const online = !isGroup && Boolean(otherPerson(conversation)?.online);
     byId("conversation-avatar").replaceChildren(face(faceId(conversation), conversation.title, { group: isGroup, online }));
     byId("conversation-title").textContent = conversation.title;
-    byId("conversation-status").textContent = typingText(conversation, Date.now()) || statusOf(conversation);
+    setText(byId("conversation-status"), typingText(conversation, Date.now()) || statusOf(conversation));
     byId("group-button").hidden = !isGroup;
     drawThread();
     if (atBottom) {
@@ -470,7 +556,7 @@ function drawThread() {
     const conversation = state.get(openId);
     const thread = state.thread(openId);
     const isGroup = conversation.type === "GROUP";
-    const rows = thread ? threadRows(thread.messages, { myId, firstUnread, pending: state.pending(openId) }) : [];
+    const rows = threadRows(thread?.messages ?? [], { myId, firstUnread, pending: state.pending(openId) });
     const items = rows.map(row => {
         switch (row.kind) {
             case "day": {
@@ -501,8 +587,8 @@ function drawThread() {
     showItems(byId("messages"), items);
 
     const note = byId("messages-note");
-    note.textContent = threadProblem || (!thread ? "Loading messages…" : items.length > 0 ? ""
-        : isGroup ? "No messages yet. Write the first one." : `Say hello to ${conversation.title}.`);
+    setText(note, threadProblem || (!thread ? "Loading messages…" : items.length > 0 ? ""
+        : isGroup ? "No messages yet. Write the first one." : `Say hello to ${conversation.title}.`));
     note.classList.toggle("alone", items.length === 0);
 }
 
@@ -530,14 +616,14 @@ function sendAgain({ clientId, content }) {
         state.removePending(openId, clientId);
         atBottom = true;
         sendMessage(content);
-        draft.focus();
+        focusOnConversation();
     }
 }
 
 function discard({ clientId }) {
     state.removePending(openId, clientId);
     draw();
-    draft.focus();
+    focusOnConversation();
 }
 
 function drawJump() {

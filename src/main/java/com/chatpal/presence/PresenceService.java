@@ -45,6 +45,7 @@ public class PresenceService {
     // Only used on the worker thread.
     private final Map<Long, Set<String>> openPages = new HashMap<>();
     private final Map<Long, Instant> leftAt = new HashMap<>();
+    private final Set<String> closedPages = new HashSet<>();
 
     public PresenceService(ConversationMemberRepository members, UserService users, LiveEvents events,
             @Value("${chatpal.offline-delay}") Duration offlineDelay) {
@@ -60,6 +61,10 @@ public class PresenceService {
 
     public void connected(long userId, String pageId) {
         worker.execute(() -> {
+            // Spring may report a short connection's end before its start.
+            if (closedPages.remove(pageId)) {
+                return;
+            }
             openPages.computeIfAbsent(userId, id -> new HashSet<>()).add(pageId);
             leftAt.remove(userId);
             if (online.add(userId)) {
@@ -72,8 +77,12 @@ public class PresenceService {
         Instant now = Times.now();
         worker.execute(() -> {
             Set<String> pages = openPages.get(userId);
-            // Spring may report the same disconnection twice.
-            if (pages != null && pages.remove(pageId) && pages.isEmpty()) {
+            if (pages == null || !pages.remove(pageId)) {
+                closedPages.add(pageId);
+                worker.schedule(() -> closedPages.remove(pageId), 1, TimeUnit.MINUTES);
+                return;
+            }
+            if (pages.isEmpty()) {
                 openPages.remove(userId);
                 leftAt.put(userId, now);
                 worker.schedule(() -> goOffline(userId, now), offlineDelay.toMillis(), TimeUnit.MILLISECONDS);
