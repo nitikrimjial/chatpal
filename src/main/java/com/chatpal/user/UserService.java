@@ -1,5 +1,6 @@
 package com.chatpal.user;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -7,6 +8,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class UserService {
@@ -51,6 +53,11 @@ public class UserService {
         }
         return users.findByUsernameStartingWithAndIdNotOrderByUsername(start, searcherId, Limit.of(MAX_SEARCH_RESULTS))
                 .stream().map(UserView::of).toList();
+    }
+
+    @Transactional
+    public void recordLastSeen(long userId, Instant at) {
+        users.findById(userId).ifPresent(user -> user.setLastSeenAt(at));
     }
 
     /** The form a username is stored in, whatever was typed. */

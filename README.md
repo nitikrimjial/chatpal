@@ -6,13 +6,14 @@ A chat application for private and group conversations, built with Java and Spri
 
 The free server sleeps after 15 minutes without visitors. The first visit after that takes about a minute to load.
 
-**Status:** accounts and the conversations API are finished. Live messaging and the chat screen are in progress.
+**Status:** accounts, conversations and live messaging are finished on the server. The chat screen is in progress.
 
 ## Technology
 
 | Area | Used |
 |---|---|
 | Backend | Java 21, Spring Boot 4.1, Spring MVC |
+| Live messaging | Spring WebSocket with STOMP |
 | Security | Spring Security, JWT in an HttpOnly cookie, BCrypt |
 | Data | Hibernate (Spring Data JPA), Flyway, MySQL |
 | Pages | JSP, Bootstrap 5.3 |
@@ -44,6 +45,25 @@ All addresses need a logged-in user and return JSON. Requests that change someth
 - Only a group's admin can rename it or change its members. If the admin leaves, the person who has been in the group longest takes over.
 - A unique key for each pair of people means two of them can never end up with two private chats, even if both start one at the same moment.
 - Changes to a group lock its row, so they happen one after another.
+
+## Live messaging
+
+A page connects to `/ws` with its login cookie, using STOMP over WebSocket, and receives everything on `/user/queue/events`.
+
+| Page sends | Body | Members receive |
+|---|---|---|
+| `/app/message.send` | `conversationId`, `content`, `clientId` | `MESSAGE` with the saved message |
+| `/app/typing` | `conversationId` | `TYPING`, except for the person typing |
+| `/app/read` | `conversationId`, `seq` | `READ` with how far that person has read |
+
+The server also sends `PRESENCE` when someone goes online or offline, `CONVERSATION` when a group is created or changed, `CONVERSATION_REMOVED` to someone who is no longer in a group, and `ERROR` when something was refused.
+
+- Events are sent only after the change is saved, so nobody sees a message that was lost.
+- The `clientId` comes back with the message, so the sender's page can match it to the one it already shows.
+- Read positions only move forward, even when several pages report at once.
+- Someone is online while they have a page open. Going offline waits 5 seconds, so reloading a page does not show.
+- Pages can only listen to their own events, and only ChatPal's own pages can connect.
+- Who is online is kept in memory, so the application runs as a single instance.
 
 ## Database
 

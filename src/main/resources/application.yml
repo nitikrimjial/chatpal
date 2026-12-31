@@ -20,8 +20,14 @@ spring:
 
 server:
   port: ${PORT:8080}
+  servlet:
+    context-parameters:
+      # Bytes per incoming live message. The default is too small to answer an overlong message with an error.
+      "[org.apache.tomcat.websocket.textBufferSize]": 16384
 
 chatpal:
   jwt-secret: ${JWT_SECRET}
+  # How long someone still counts as online after closing their last page, so reloading does not show.
+  offline-delay: 5s
   # Must be true wherever the site is served over HTTPS.
   secure-cookies: ${SECURE_COOKIES:false}

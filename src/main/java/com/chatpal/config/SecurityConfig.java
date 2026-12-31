@@ -22,6 +22,7 @@ import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.header.HeaderWriterFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
 @Configuration
@@ -32,7 +33,8 @@ public class SecurityConfig {
             + "base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
     // Page scripts call these addresses and need a plain status, not a redirect to the login page.
-    private static final RequestMatcher API = PathPatternRequestMatcher.withDefaults().matcher("/api/**");
+    private static final RequestMatcher CALLED_BY_SCRIPTS = new OrRequestMatcher(
+            PathPatternRequestMatcher.withDefaults().matcher("/api/**"), PathPatternRequestMatcher.withDefaults().matcher("/ws"));
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, LoginCookie loginCookie,
@@ -58,14 +60,14 @@ public class SecurityConfig {
                         .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy()))
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, notLoggedIn) -> {
-                            if (API.matches(request)) {
+                            if (CALLED_BY_SCRIPTS.matches(request)) {
                                 response.setStatus(HttpStatus.UNAUTHORIZED.value());
                             } else {
                                 loginPage.commence(request, response, notLoggedIn);
                             }
                         })
                         .accessDeniedHandler((request, response, denied) -> {
-                            if (API.matches(request)) {
+                            if (CALLED_BY_SCRIPTS.matches(request)) {
                                 response.setStatus(HttpStatus.FORBIDDEN.value());
                             } else {
                                 response.sendRedirect("/login?expired");

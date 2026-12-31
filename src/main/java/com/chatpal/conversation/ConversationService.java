@@ -1,11 +1,16 @@
 package com.chatpal.conversation;
 
 import com.chatpal.common.ApiException;
+import com.chatpal.common.ChatEvent;
+import com.chatpal.common.LiveEvents;
 import com.chatpal.message.Message;
 import com.chatpal.message.MessageRepository;
+import com.chatpal.presence.PresenceService;
+import com.chatpal.security.CurrentUser;
 import com.chatpal.user.User;
 import com.chatpal.user.UserRepository;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -13,10 +18,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.LongFunction;
 import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -34,14 +41,19 @@ public class ConversationService {
     private final MessageRepository messages;
     private final UserRepository users;
     private final TransactionTemplate transaction;
+    private final PresenceService presence;
+    private final LiveEvents events;
 
     public ConversationService(ConversationRepository conversations, ConversationMemberRepository members,
-            MessageRepository messages, UserRepository users, TransactionTemplate transaction) {
+            MessageRepository messages, UserRepository users, TransactionTemplate transaction,
+            PresenceService presence, LiveEvents events) {
         this.conversations = conversations;
         this.members = members;
         this.messages = messages;
         this.users = users;
         this.transaction = transaction;
+        this.presence = presence;
+        this.events = events;
     }
 
     /** The user's conversations, the most recently active first. */
@@ -61,7 +73,7 @@ public class ConversationService {
         return listed.stream()
                 .sorted(byActivity.reversed())
                 .map(conversation -> ConversationView.of(conversation, membersById.get(conversation.getId()),
-                        newestById.get(conversation.getId()), userId))
+                        newestById.get(conversation.getId()), userId, presence::isOnline))
                 .toList();
     }
 
@@ -79,7 +91,7 @@ public class ConversationService {
                 return conversations.findByPrivateKey(key).orElseThrow(() -> e);
             }
         });
-        return view(chat, userId);
+        return views(chat).apply(userId);
     }
 
     private Conversation createPrivateChat(long userId, long otherId) {
@@ -104,7 +116,7 @@ public class ConversationService {
         Conversation group = conversations.save(Conversation.group(name, people.get(creatorId)));
         people.forEach((id, person) -> members.save(
                 new ConversationMember(group, person, id == creatorId ? MemberRole.ADMIN : MemberRole.MEMBER)));
-        return view(group, creatorId);
+        return announce(group).apply(creatorId);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -113,7 +125,7 @@ public class ConversationService {
         requireAdmin(member);
         Conversation group = member.getConversation();
         group.rename(name);
-        return view(group, userId);
+        return announce(group).apply(userId);
     }
 
     /** People who are already in the group are skipped. */
@@ -133,21 +145,46 @@ public class ConversationService {
             added.markReadUpTo(group.getLastSeq());
             members.save(added);
         }
-        return view(group, userId);
+        return announce(group).apply(userId);
     }
 
     /** Removes someone, or lets the user leave when both ids are theirs. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void removeMember(long groupId, long userId, long removedId) {
         ConversationMember member = lockGroup(groupId, userId);
+        ConversationMember removed = member;
         if (removedId != userId) {
             requireAdmin(member);
-            members.findById(new MemberId(groupId, removedId)).ifPresent(members::delete);
+            removed = members.findById(new MemberId(groupId, removedId)).orElse(null);
+        }
+        if (removed == null) {
             return;
         }
-        members.delete(member);
-        if (member.getRole() == MemberRole.ADMIN) {
+        members.delete(removed);
+        if (removed.getRole() == MemberRole.ADMIN) {
             members.findAllIn(List.of(groupId)).stream().findFirst().ifPresent(ConversationMember::makeAdmin);
+        }
+        events.send(List.of(removed.getUser().getUsername()), new ChatEvent(ChatEvent.Type.CONVERSATION_REMOVED,
+                new ChatEvent.ConversationRemoved(groupId)));
+        announce(member.getConversation());
+    }
+
+    /** Remembers how far someone has read and shows it to the members. Ignores anyone who is not one of them. */
+    @Transactional
+    public void markRead(long conversationId, long userId, long seq) {
+        long newest = conversations.findById(conversationId).map(Conversation::getLastSeq).orElse(0L);
+        long lastRead = Math.min(seq, newest);
+        if (members.moveReadPosition(conversationId, userId, lastRead) > 0) {
+            events.send(members.findUsernamesIn(conversationId), new ChatEvent(ChatEvent.Type.READ,
+                    new ChatEvent.Read(conversationId, userId, lastRead)));
+        }
+    }
+
+    /** Tells the other members that someone is typing. Ignores anyone who is not one of them. */
+    public void showTyping(long conversationId, CurrentUser user) {
+        List<String> others = new ArrayList<>(members.findUsernamesIn(conversationId));
+        if (others.remove(user.username())) {
+            events.send(others, new ChatEvent(ChatEvent.Type.TYPING, new ChatEvent.Typing(conversationId, user.id())));
         }
     }
 
@@ -159,12 +196,19 @@ public class ConversationService {
         }
     }
 
-    /** Must come before any other read in the transaction. Returns the user's own membership. */
+    /**
+     * Makes other changes to the conversation wait until this transaction ends. Must come before any other read in it.
+     * Returns the user's own membership.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ConversationMember lock(long conversationId, long userId) {
+        conversations.findLockedById(conversationId).orElseThrow(ConversationService::conversationNotFound);
+        return members.findById(new MemberId(conversationId, userId)).orElseThrow(ConversationService::conversationNotFound);
+    }
+
     private ConversationMember lockGroup(long groupId, long userId) {
-        Conversation conversation = conversations.findLockedById(groupId).orElseThrow(ConversationService::conversationNotFound);
-        ConversationMember member = members.findById(new MemberId(groupId, userId))
-                .orElseThrow(ConversationService::conversationNotFound);
-        if (conversation.getType() != ConversationType.GROUP) {
+        ConversationMember member = lock(groupId, userId);
+        if (member.getConversation().getType() != ConversationType.GROUP) {
             throw ApiException.badRequest("Only groups can be changed.");
         }
         return member;
@@ -191,10 +235,22 @@ public class ConversationService {
         return found.stream().collect(Collectors.toMap(User::getId, Function.identity()));
     }
 
-    private ConversationView view(Conversation conversation, long viewerId) {
+    /** Sends the conversation to its members, each seeing it their own way. */
+    private LongFunction<ConversationView> announce(Conversation conversation) {
+        LongFunction<ConversationView> views = views(conversation);
+        // The member list is the same in every view, so any id will do to read it.
+        for (ConversationView.Member member : views.apply(0).members()) {
+            events.send(List.of(member.username()), new ChatEvent(ChatEvent.Type.CONVERSATION, views.apply(member.userId())));
+        }
+        return views;
+    }
+
+    /** The conversation as seen by the member with a given id. */
+    private LongFunction<ConversationView> views(Conversation conversation) {
         List<Long> id = List.of(conversation.getId());
+        List<ConversationMember> everyone = members.findAllIn(id);
         Message newest = messages.findNewestIn(id).stream().findFirst().orElse(null);
-        return ConversationView.of(conversation, members.findAllIn(id), newest, viewerId);
+        return viewerId -> ConversationView.of(conversation, everyone, newest, viewerId, presence::isOnline);
     }
 
     private static Instant lastActivity(Conversation conversation, Map<Long, Message> newestById) {

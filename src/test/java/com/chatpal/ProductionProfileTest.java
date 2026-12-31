@@ -2,6 +2,8 @@ package com.chatpal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.chatpal.security.CurrentUser;
+import com.chatpal.security.JwtService;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -12,6 +14,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.ActiveProfiles;
@@ -25,6 +28,9 @@ class ProductionProfileTest {
 
     @LocalServerPort
     private int port;
+
+    @Autowired
+    private JwtService tokens;
 
     private final HttpClient client = HttpClient.newHttpClient();
 
@@ -49,6 +55,19 @@ class ProductionProfileTest {
 
         assertThat(logIn("nobody_x", "203.0.113.7", "192.0.2.1")).as("same visitor, faked forwarding header").isEqualTo(429);
         assertThat(logIn("nobody_x", "203.0.113.8", "192.0.2.1")).as("another visitor").isEqualTo(401);
+    }
+
+    /** Checked with a plain request: anything but 403 means the server accepts where the connection comes from. */
+    @Test
+    void liveConnectionsAreOnlyAcceptedFromTheSiteItself() throws Exception {
+        assertThat(openLiveConnection("https://localhost")).isNotEqualTo(403);
+        assertThat(openLiveConnection("https://evil.example")).isEqualTo(403);
+    }
+
+    private int openLiveConnection(String origin) throws Exception {
+        String token = tokens.issue(new CurrentUser(1, "anyone"));
+        return client.send(proxied("/ws").header("Cookie", "chatpal_token=" + token).header("Origin", origin).build(),
+                HttpResponse.BodyHandlers.ofString()).statusCode();
     }
 
     private int logIn(String username, String visitor, String fakeForwardedFor) throws Exception {

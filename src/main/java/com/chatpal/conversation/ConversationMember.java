@@ -16,11 +16,14 @@ import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import java.time.Instant;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.springframework.data.domain.Persistable;
 
 /** One user's place in one conversation: their role and how far they have read. */
+// Updates only what changed. Otherwise making someone admin could undo a read position saved at the same moment.
+@DynamicUpdate
 @Entity
 @Table(name = "conversation_members")
 public class ConversationMember implements Persistable<MemberId> {
