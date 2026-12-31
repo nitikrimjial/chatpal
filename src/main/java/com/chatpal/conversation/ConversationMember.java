@@ -70,6 +70,10 @@ public class ConversationMember implements Persistable<MemberId> {
         lastReadSeq = Math.max(lastReadSeq, Math.min(seq, conversation.getLastSeq()));
     }
 
+    public void makeAdmin() {
+        role = MemberRole.ADMIN;
+    }
+
     @Override
     public MemberId getId() {
         return id;

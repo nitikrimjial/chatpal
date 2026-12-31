@@ -1,13 +1,17 @@
 package com.chatpal.user;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Limit;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 @Service
 public class UserService {
+
+    private static final int MAX_SEARCH_RESULTS = 20;
 
     private final UserRepository users;
     private final PasswordEncoder passwords;
@@ -37,6 +41,16 @@ public class UserService {
         // Unknown usernames do the same slow check, so response time does not reveal who has an account.
         boolean matches = passwords.matches(password, user.map(User::getPasswordHash).orElse(hashForUnknownUsers));
         return matches ? user : Optional.empty();
+    }
+
+    /** People whose username starts with the given text, leaving out the person searching. */
+    public List<UserView> search(String text, long searcherId) {
+        String start = normalize(text);
+        if (start.isEmpty()) {
+            return List.of();
+        }
+        return users.findByUsernameStartingWithAndIdNotOrderByUsername(start, searcherId, Limit.of(MAX_SEARCH_RESULTS))
+                .stream().map(UserView::of).toList();
     }
 
     /** The form a username is stored in, whatever was typed. */

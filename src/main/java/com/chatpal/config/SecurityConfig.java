@@ -7,6 +7,7 @@ import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -20,6 +21,8 @@ import org.springframework.security.web.authentication.session.NullAuthenticated
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.header.HeaderWriterFilter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 
 @Configuration
 public class SecurityConfig {
@@ -27,6 +30,9 @@ public class SecurityConfig {
     // Only ChatPal's own files may load, so injected scripts would not run even if one slipped in.
     private static final String CONTENT_POLICY = "default-src 'self'; img-src 'self' data:; object-src 'none'; "
             + "base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
+    // Page scripts call these addresses and need a plain status, not a redirect to the login page.
+    private static final RequestMatcher API = PathPatternRequestMatcher.withDefaults().matcher("/api/**");
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, LoginCookie loginCookie,
@@ -36,6 +42,7 @@ public class SecurityConfig {
         // Create the token before the page starts rendering, while its cookie can still be sent.
         XorCsrfTokenRequestAttributeHandler csrfHandler = new XorCsrfTokenRequestAttributeHandler();
         csrfHandler.setCsrfRequestAttributeName(null);
+        LoginUrlAuthenticationEntryPoint loginPage = new LoginUrlAuthenticationEntryPoint("/login");
 
         return http
                 .authorizeHttpRequests(requests -> requests
@@ -50,8 +57,20 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.csrfTokenRepository(csrfTokens).csrfTokenRequestHandler(csrfHandler)
                         .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy()))
                 .exceptionHandling(errors -> errors
-                        .authenticationEntryPoint(new LoginUrlAuthenticationEntryPoint("/login"))
-                        .accessDeniedHandler((request, response, denied) -> response.sendRedirect("/login?expired")))
+                        .authenticationEntryPoint((request, response, notLoggedIn) -> {
+                            if (API.matches(request)) {
+                                response.setStatus(HttpStatus.UNAUTHORIZED.value());
+                            } else {
+                                loginPage.commence(request, response, notLoggedIn);
+                            }
+                        })
+                        .accessDeniedHandler((request, response, denied) -> {
+                            if (API.matches(request)) {
+                                response.setStatus(HttpStatus.FORBIDDEN.value());
+                            } else {
+                                response.sendRedirect("/login?expired");
+                            }
+                        }))
                 .logout(logout -> logout
                         .addLogoutHandler((request, response, user) -> loginCookie.clear(response))
                         .logoutSuccessUrl("/login?loggedout"))

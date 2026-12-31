@@ -6,7 +6,7 @@ A chat application for private and group conversations, built with Java and Spri
 
 The free server sleeps after 15 minutes without visitors. The first visit after that takes about a minute to load.
 
-**Status:** accounts are finished. Conversations, live messaging and the chat screen are in progress.
+**Status:** accounts and the conversations API are finished. Live messaging and the chat screen are in progress.
 
 ## Technology
 
@@ -24,6 +24,26 @@ The free server sleeps after 15 minutes without visitors. The first visit after 
 - Passwords are stored as BCrypt hashes. An unknown username takes as long to reject as a wrong password.
 - Five wrong passwords block that username for 15 minutes from the address they came from.
 - Every form carries a CSRF token, and a content security policy allows only ChatPal's own files to load.
+
+## Conversations API
+
+All addresses need a logged-in user and return JSON. Requests that change something also need the CSRF token in an `X-XSRF-TOKEN` header.
+
+| Request | Does |
+|---|---|
+| `GET /api/users?q=` | Finds people by the start of their username |
+| `GET /api/conversations` | Lists your conversations with the last message and unread count |
+| `POST /api/conversations/private` | Opens the chat with one person, creating it the first time |
+| `POST /api/conversations/group` | Creates a group of up to 50 people |
+| `PATCH /api/conversations/{id}` | Renames a group |
+| `POST /api/conversations/{id}/members` | Adds people to a group |
+| `DELETE /api/conversations/{id}/members/{userId}` | Removes someone, or leaves the group |
+| `GET /api/conversations/{id}/messages` | Reads messages, 30 at a time by default. `beforeSeq` loads older ones, `afterSeq` newer ones |
+
+- Someone outside a conversation gets the same "not found" answer as for one that does not exist.
+- Only a group's admin can rename it or change its members. If the admin leaves, the person who has been in the group longest takes over.
+- A unique key for each pair of people means two of them can never end up with two private chats, even if both start one at the same moment.
+- Changes to a group lock its row, so they happen one after another.
 
 ## Database
 

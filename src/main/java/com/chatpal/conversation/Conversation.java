@@ -22,6 +22,9 @@ import org.hibernate.type.SqlTypes;
 @Table(name = "conversations")
 public class Conversation {
 
+    public static final int MAX_NAME_LENGTH = 100;
+    public static final int MAX_MEMBERS = 50;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -31,7 +34,7 @@ public class Conversation {
     @Column(nullable = false, updatable = false, length = 10)
     private ConversationType type;
 
-    @Column(length = 100)
+    @Column(length = MAX_NAME_LENGTH)
     private String name;
 
     @Column(updatable = false, length = 41)
@@ -81,6 +84,10 @@ public class Conversation {
      */
     public long nextSeq() {
         return ++lastSeq;
+    }
+
+    public void rename(String newName) {
+        name = newName;
     }
 
     public Long getId() {

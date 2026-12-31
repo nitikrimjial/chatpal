@@ -1,15 +1,28 @@
 package com.chatpal.conversation;
 
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 
 public interface ConversationRepository extends JpaRepository<Conversation, Long> {
 
     Optional<Conversation> findByPrivateKey(String privateKey);
 
-    /** Makes other senders wait until this transaction ends, so message numbers stay unique and in order. */
+    /** Everything in a user's chat list. A private chat with no messages yet is only listed for whoever started it. */
+    @Query("""
+            select c from Conversation c
+            where c.id in (select m.id.conversationId from ConversationMember m where m.id.userId = :userId)
+              and (c.type = GROUP or c.lastSeq > 0 or c.createdBy.id = :userId)
+            """)
+    List<Conversation> findListedFor(long userId);
+
+    /**
+     * Makes other senders wait until this transaction ends, so message numbers stay unique and in order.
+     * Changes to a group's members take the same lock.
+     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Conversation> findLockedById(Long id);
 }
