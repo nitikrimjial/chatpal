@@ -2,6 +2,10 @@
 
 A chat application for private and group conversations, built with Java and Spring Boot.
 
+**Live site:** https://chatpal-h8ls.onrender.com
+
+The free server sleeps after 15 minutes without visitors. The first visit after that takes about a minute to load.
+
 **Status:** accounts are finished. Conversations, live messaging and the chat screen are in progress.
 
 ## Technology
