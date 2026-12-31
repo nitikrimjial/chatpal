@@ -1,11 +1,10 @@
 package com.chatpal.user;
 
-import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 
 public interface UserRepository extends JpaRepository<User, Long> {
 
@@ -15,7 +14,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
     /** Also ignores case. Symbols such as "_" only match themselves. */
     List<User> findByUsernameStartingWithAndIdNotOrderByUsername(String start, long excludedId, Limit limit);
 
-    /** Makes others who want to lock this user wait until this transaction ends. */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    /**
+     * Makes others who want to lock this user wait until this transaction ends. Written as SQL because Hibernate's own
+     * version ends in "for update of" and an alias, which TiDB only understands from version 8.5.6 on.
+     */
+    @Query(value = "select * from users where id = :id for update", nativeQuery = true)
     Optional<User> findLockedById(Long id);
 }

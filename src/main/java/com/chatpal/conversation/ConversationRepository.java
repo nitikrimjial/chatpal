@@ -1,10 +1,8 @@
 package com.chatpal.conversation;
 
-import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 public interface ConversationRepository extends JpaRepository<Conversation, Long> {
@@ -21,8 +19,9 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
 
     /**
      * Makes other senders wait until this transaction ends, so message numbers stay unique and in order.
-     * Changes to a group's members take the same lock.
+     * Changes to a group's members take the same lock. Written as SQL for the same reason as in
+     * {@link com.chatpal.user.UserRepository#findLockedById}.
      */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query(value = "select * from conversations where id = :id for update", nativeQuery = true)
     Optional<Conversation> findLockedById(Long id);
 }

@@ -16,13 +16,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # MySQL is used for development, TiDB on the live site.
+        # MySQL is used for development, TiDB on the live site. The free TiDB Cloud plan runs version 8.5.3.
         include:
           - database: MySQL
             image: mysql:9.7
             port: 3306
           - database: TiDB
-            image: pingcap/tidb:v8.5.8
+            image: pingcap/tidb:v8.5.3
             port: 4000
     steps:
       - uses: actions/checkout@v7
