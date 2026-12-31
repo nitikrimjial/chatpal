@@ -5,6 +5,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -15,6 +17,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class LoginRateLimiter {
 
+    private static final Logger log = LoggerFactory.getLogger(LoginRateLimiter.class);
     private static final int MAX_PER_USERNAME = 5;
     private static final int MAX_PER_ADDRESS = 20;
     private static final Duration WINDOW = Duration.ofMinutes(15);
@@ -35,6 +38,10 @@ public class LoginRateLimiter {
         removeExpired();
         add(pair(username, address));
         add(address);
+        if (count(pair(username, address)) == MAX_PER_USERNAME || count(address) == MAX_PER_ADDRESS) {
+            // The username stays out of the log: people sometimes type their password in that box.
+            log.warn("Blocking logins from {} after repeated wrong passwords", address);
+        }
     }
 
     public synchronized void recordSuccess(String username, String address) {

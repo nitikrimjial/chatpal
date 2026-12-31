@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 class LoginRateLimiterTest {
 
@@ -58,5 +61,15 @@ class LoginRateLimiterTest {
         for (int i = 0; i < times; i++) {
             limiter.recordFailure(username, address);
         }
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void reportsTheBlockedAddressOnceAndNeverTheUsername(CapturedOutput output) {
+        for (int i = 0; i < 6; i++) {
+            limiter.recordFailure("maybe-a-password", "203.0.113.9");
+        }
+
+        assertThat(output.getOut()).containsOnlyOnce("203.0.113.9").doesNotContain("maybe-a-password");
     }
 }
