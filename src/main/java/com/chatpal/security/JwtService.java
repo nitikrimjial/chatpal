@@ -36,11 +36,12 @@ public class JwtService {
         this.parser = Jwts.parser().verifyWith(key).clock(() -> Date.from(clock.instant())).build();
     }
 
-    public String issue(CurrentUser user) {
+    public String issue(CurrentUser user, int version) {
         Instant now = clock.instant();
         return Jwts.builder()
                 .subject(Long.toString(user.id()))
                 .claim("username", user.username())
+                .claim("version", version)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(LIFETIME)))
                 .signWith(key)
@@ -48,9 +49,13 @@ public class JwtService {
     }
 
     /** Empty if the token is expired, altered, or not one of ours. */
-    public Optional<CurrentUser> read(String token) {
-        return claims(token).map(claims ->
-                new CurrentUser(Long.parseLong(claims.getSubject()), claims.get("username", String.class)));
+    public Optional<Login> read(String token) {
+        return claims(token).map(claims -> {
+            // Tokens from before versions existed have none.
+            Integer version = claims.get("version", Integer.class);
+            return new Login(new CurrentUser(Long.parseLong(claims.getSubject()), claims.get("username", String.class)),
+                    version == null ? 0 : version);
+        });
     }
 
     /** Empty for the same tokens as {@link #read}. */

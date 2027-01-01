@@ -52,6 +52,11 @@ public class OpenConnections implements HandshakeInterceptor, WebSocketHandlerDe
                 open.values().stream().filter(connection -> connection.token.equals(token)).forEach(Connection::close));
     }
 
+    /** Ends every connection of one person, on all their devices. */
+    public void closeAllOf(String username) {
+        open.values().stream().filter(connection -> connection.username.equals(username)).forEach(Connection::close);
+    }
+
     @Override
     public boolean beforeHandshake(ServerHttpRequest request, ServerHttpResponse response, WebSocketHandler handler,
             Map<String, Object> attributes) {

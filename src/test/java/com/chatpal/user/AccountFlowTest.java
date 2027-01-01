@@ -13,25 +13,9 @@ import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest
-@AutoConfigureMockMvc
-@Transactional
-class AccountFlowTest {
-
-    private static final String COOKIE = "chatpal_token";
-
-    @Autowired
-    private MockMvc mvc;
-    @Autowired
-    private UserRepository users;
+class AccountFlowTest extends AccountTest {
 
     @Test
     void visitorsAreSentToTheLoginPage() throws Exception {
@@ -41,10 +25,10 @@ class AccountFlowTest {
     @Test
     void registeringLogsTheUserIn() throws Exception {
         Cookie token = register("Asha K", "asha", "correct horse").andExpect(redirectedUrl("/"))
-                .andExpect(cookie().httpOnly(COOKIE, true))
-                .andExpect(cookie().attribute(COOKIE, "SameSite", "Lax"))
-                .andExpect(cookie().maxAge(COOKIE, 12 * 60 * 60))
-                .andReturn().getResponse().getCookie(COOKIE);
+                .andExpect(cookie().httpOnly(LOGIN, true))
+                .andExpect(cookie().attribute(LOGIN, "SameSite", "Lax"))
+                .andExpect(cookie().maxAge(LOGIN, 12 * 60 * 60))
+                .andReturn().getResponse().getCookie(LOGIN);
 
         mvc.perform(get("/").cookie(token)).andExpect(status().isOk()).andExpect(model().attribute("displayName", "Asha K"));
     }
@@ -64,7 +48,7 @@ class AccountFlowTest {
         register("Someone Else", "ASHA", "another password")
                 .andExpect(status().is(422))
                 .andExpect(model().attributeHasFieldErrorCode("form", "username", "taken"))
-                .andExpect(cookie().doesNotExist(COOKIE));
+                .andExpect(cookie().doesNotExist(LOGIN));
     }
 
     @ParameterizedTest
@@ -73,13 +57,15 @@ class AccountFlowTest {
             "Asha,      ab,         correct horse, username",
             "Asha,      has space,  correct horse, username",
             "Asha,      <b>asha,    correct horse, username",
-            "Asha,      asha,       7letter,       password",
+            "Asha,      asha,       9_letters,     password",
+            "Asha,      asha,       iloveyou1234,  password",
+            "Asha,      ashakumari, ashakumari99,  password",
     })
     void explainsWhichDetailIsWrong(String name, String username, String password, String wrongField) throws Exception {
         register(name, username, password)
                 .andExpect(status().is(422))
                 .andExpect(model().attributeHasFieldErrors("form", wrongField))
-                .andExpect(cookie().doesNotExist(COOKIE));
+                .andExpect(cookie().doesNotExist(LOGIN));
         assertThat(users.findByUsername(username)).isEmpty();
     }
 
@@ -93,9 +79,28 @@ class AccountFlowTest {
     void logsInWithTheRightPassword() throws Exception {
         register("Asha K", "asha", "correct horse");
 
-        Cookie token = login("Asha ", "correct horse").andExpect(redirectedUrl("/")).andReturn().getResponse().getCookie(COOKIE);
+        Cookie token = login("Asha ", "correct horse").andExpect(redirectedUrl("/")).andReturn().getResponse().getCookie(LOGIN);
 
         mvc.perform(get("/").cookie(token)).andExpect(status().isOk());
+    }
+
+    @Test
+    void logsInWithTheEmailToo() throws Exception {
+        signUpAs(email);
+
+        login(" " + email.toUpperCase(), "correct horse").andExpect(redirectedUrl("/")).andExpect(cookie().exists(LOGIN));
+    }
+
+    /** Otherwise someone could guess twice as often by switching between the two. */
+    @Test
+    void usernameAndEmailShareTheSameFiveGuesses() throws Exception {
+        signUpAs(email);
+        for (int i = 0; i < 5; i++) {
+            login(i % 2 == 0 ? "asha" : email, "wrong").andExpect(status().isUnauthorized());
+        }
+
+        login("asha", "correct horse").andExpect(status().isTooManyRequests());
+        login(email, "correct horse").andExpect(status().isTooManyRequests());
     }
 
     @Test
@@ -103,7 +108,7 @@ class AccountFlowTest {
         register("Asha K", "asha", "correct horse");
 
         Object wrongPassword = login("asha", "wrong").andExpect(status().isUnauthorized())
-                .andExpect(cookie().doesNotExist(COOKIE)).andReturn().getModelAndView().getModel().get("error");
+                .andExpect(cookie().doesNotExist(LOGIN)).andReturn().getModelAndView().getModel().get("error");
         Object unknownUser = login("nobody_here", "wrong").andExpect(status().isUnauthorized())
                 .andReturn().getModelAndView().getModel().get("error");
 
@@ -118,7 +123,7 @@ class AccountFlowTest {
         }
 
         mvc.perform(loginFrom("10.0.0.5", "guessed", "correct horse"))
-                .andExpect(status().isTooManyRequests()).andExpect(cookie().doesNotExist(COOKIE));
+                .andExpect(status().isTooManyRequests()).andExpect(cookie().doesNotExist(LOGIN));
     }
 
     /** The database ignores accents, so other spellings would otherwise be counted as other usernames. */
@@ -132,12 +137,12 @@ class AccountFlowTest {
 
     @Test
     void aFakeTokenIsNotAccepted() throws Exception {
-        mvc.perform(get("/").cookie(new Cookie(COOKIE, "made.up.token"))).andExpect(redirectedUrl("/login"));
+        mvc.perform(get("/").cookie(new Cookie(LOGIN, "made.up.token"))).andExpect(redirectedUrl("/login"));
     }
 
     @Test
     void loggedInUsersSkipTheLoginAndRegisterPages() throws Exception {
-        Cookie token = register("Asha K", "asha", "correct horse").andReturn().getResponse().getCookie(COOKIE);
+        Cookie token = register("Asha K", "asha", "correct horse").andReturn().getResponse().getCookie(LOGIN);
 
         mvc.perform(get("/login").cookie(token)).andExpect(redirectedUrl("/"));
         mvc.perform(get("/register").cookie(token)).andExpect(redirectedUrl("/"));
@@ -145,17 +150,17 @@ class AccountFlowTest {
 
     @Test
     void loggingOutRemovesTheToken() throws Exception {
-        Cookie token = register("Asha K", "asha", "correct horse").andReturn().getResponse().getCookie(COOKIE);
+        Cookie token = register("Asha K", "asha", "correct horse").andReturn().getResponse().getCookie(LOGIN);
 
         mvc.perform(post("/logout").cookie(token).with(csrf()))
-                .andExpect(redirectedUrl("/login?loggedout")).andExpect(cookie().maxAge(COOKIE, 0));
+                .andExpect(redirectedUrl("/login?loggedout")).andExpect(cookie().maxAge(LOGIN, 0));
     }
 
     @Test
     void anotherWebsiteCannotLogTheUserOut() throws Exception {
-        Cookie token = register("Asha K", "asha", "correct horse").andReturn().getResponse().getCookie(COOKIE);
+        Cookie token = register("Asha K", "asha", "correct horse").andReturn().getResponse().getCookie(LOGIN);
 
-        mvc.perform(post("/logout").cookie(token)).andExpect(cookie().doesNotExist(COOKIE));
+        mvc.perform(post("/logout").cookie(token)).andExpect(cookie().doesNotExist(LOGIN));
     }
 
     @Test
@@ -163,13 +168,8 @@ class AccountFlowTest {
         mvc.perform(post("/login").param("username", "asha").param("password", "x")).andExpect(redirectedUrl("/login?expired"));
     }
 
-    private ResultActions register(String name, String username, String password) throws Exception {
-        return mvc.perform(post("/register").with(csrf())
-                .param("displayName", name).param("username", username).param("password", password));
-    }
-
-    private ResultActions login(String username, String password) throws Exception {
-        return mvc.perform(loginFrom("127.0.0.1", username, password));
+    private void signUpAs(String email) throws Exception {
+        submit("/verify", cookieFrom(signUp("Asha K", email, "asha", "correct horse"), CODE), "code", inbox.next().code());
     }
 
     private MockHttpServletRequestBuilder loginFrom(String address, String username, String password) {

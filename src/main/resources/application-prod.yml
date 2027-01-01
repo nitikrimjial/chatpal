@@ -29,3 +29,7 @@ server:
 
 chatpal:
   secure-cookies: true
+  mail:
+    brevo-key: ${BREVO_API_KEY}
+    from: ${MAIL_FROM}
+    log-without-key: false

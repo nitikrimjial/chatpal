@@ -71,7 +71,7 @@ abstract class LiveTest {
     }
 
     protected ChatClient open(User user) throws Exception {
-        ChatClient client = ChatClient.open(port, tokens.issue(new CurrentUser(user.getId(), user.getUsername())));
+        ChatClient client = ChatClient.open(port, tokens.issue(new CurrentUser(user.getId(), user.getUsername()), 0));
         clients.add(client);
         return client;
     }

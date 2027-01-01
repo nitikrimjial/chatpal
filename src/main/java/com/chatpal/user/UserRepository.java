@@ -11,6 +11,14 @@ public interface UserRepository extends JpaRepository<User, Long> {
     /** Ignores case, because the column's collation does. */
     Optional<User> findByUsername(String username);
 
+    /** Expects the address in lowercase, the way it is stored. */
+    Optional<User> findByEmail(String email);
+
+    Optional<User> findByGoogleId(String googleId);
+
+    @Query("select u.loginVersion from User u where u.id = :id")
+    Optional<Integer> findLoginVersion(long id);
+
     /** Also ignores case. Symbols such as "_" only match themselves. */
     List<User> findByUsernameStartingWithAndIdNotOrderByUsername(String start, long excludedId, Limit limit);
 

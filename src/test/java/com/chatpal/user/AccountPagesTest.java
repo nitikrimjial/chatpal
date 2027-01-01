@@ -2,33 +2,29 @@ package com.chatpal.user;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.net.CookieManager;
-import java.net.URI;
-import java.net.URLEncoder;
-import java.net.http.HttpClient;
+import com.chatpal.FakeServices;
 import java.net.http.HttpHeaders;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.TestPropertySource;
 
-/** Uses a real server, because MockMvc does not run JSP pages. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class AccountPagesTest {
+// The developer may have keys of their own in .env.
+@TestPropertySource(properties = {"CHATPAL_GOOGLE_CLIENT_ID=", "CHATPAL_GOOGLE_CLIENT_SECRET=",
+        "BREVO_API_KEY=", "MAIL_FROM="})
+@Import(FakeServices.class)
+class AccountPagesTest extends RealPagesTest {
 
-    @LocalServerPort
-    private int port;
     @Autowired
     private UserRepository users;
+    @Autowired
+    private FakeServices.Inbox inbox;
 
-    private final HttpClient browser = HttpClient.newBuilder()
-            .cookieHandler(new CookieManager()).followRedirects(HttpClient.Redirect.NORMAL).build();
+    /** Emails are limited per address, and the limit outlives a test. */
+    private final String email = "pages." + UUID.randomUUID() + "@example.com";
 
     @AfterEach
     void removeUser() {
@@ -37,16 +33,59 @@ class AccountPagesTest {
 
     @Test
     void registersLogsOutAndLogsInThroughTheRealPages() throws Exception {
-        String home = submit("/register", "displayName", "<script>alert(1)</script>", "username", "pages_test", "password", "correct horse");
+        String home = register("<script>alert(1)</script>");
         assertThat(home).contains("&lt;script&gt;alert(1)&lt;/script&gt;").doesNotContain("<script>alert(1)");
 
         String loggedOut = submit("/", "/logout");
-        assertThat(loggedOut).contains("You're logged out").contains("name=\"password\"");
+        assertThat(loggedOut).contains("You&#039;re logged out").contains("name=\"password\"");
 
         String wrong = submit("/login", "username", "pages_test", "password", "nope nope");
         assertThat(wrong).contains("don&#039;t match").contains("value=\"pages_test\"").doesNotContain("nope nope");
 
         assertThat(submit("/login", "username", "pages_test", "password", "correct horse")).contains("Log out");
+    }
+
+    @Test
+    void setsANewPasswordThroughTheRealPages() throws Exception {
+        register("Pages");
+        submit("/", "/logout");
+
+        assertThat(submit("/forgot", "email", email)).contains(email).contains("name=\"code\"");
+        String code = inbox.next().code();
+        String refused = submit("/reset", "code", code, "password", "short");
+        assertThat(refused).contains("at least 10 characters").contains("value=\"" + code + "\"").doesNotContain("value=\"short\"");
+
+        assertThat(submit("/reset", "code", code, "password", "battery staple")).contains("Log out");
+    }
+
+    @Test
+    void theAddEmailPageWorks() throws Exception {
+        register("Pages");
+        User old = users.findByUsername("pages_test").orElseThrow();
+        old.setEmail(null);
+        users.save(old);
+
+        assertThat(submit("/add-email", "email", email, "password", "wrong one")).contains("isn&#039;t right");
+        submit("/add-email", "email", email, "password", "correct horse");
+        assertThat(submit("/verify", "code", inbox.next().code())).contains("Log out");
+    }
+
+    @Test
+    void offersGoogleOnlyWhereItIsSetUp() throws Exception {
+        assertThat(browser.send(request("/login").build(), HttpResponse.BodyHandlers.ofString()).body())
+                .contains("Forgot password?").doesNotContain("Google");
+        assertThat(browser.send(request("/oauth2/authorization/google").build(), HttpResponse.BodyHandlers.ofString()).body())
+                .contains("Forgot password?");
+    }
+
+    /** Google and new visitors have to be able to read it without an account. */
+    @Test
+    void everyoneCanReadThePrivacyPage() throws Exception {
+        for (String page : new String[] {"/login", "/register"}) {
+            assertThat(open(page)).contains("href=\"/privacy\"");
+        }
+
+        assertThat(open("/privacy")).contains("<h1>Privacy</h1>").contains("the person who runs this site").doesNotContain("mailto:");
     }
 
     @Test
@@ -70,7 +109,7 @@ class AccountPagesTest {
 
     @Test
     void unknownAddressesShowChatPalsOwnErrorPage() throws Exception {
-        submit("/register", "displayName", "Pages", "username", "pages_test", "password", "correct horse");
+        register("Pages");
 
         HttpResponse<String> missing = browser.send(request("/nothing-here").build(), HttpResponse.BodyHandlers.ofString());
 
@@ -78,29 +117,12 @@ class AccountPagesTest {
         assertThat(missing.body()).contains("This page doesn't exist").doesNotContain("Whitelabel");
     }
 
-    /** Opens a page, then submits its form with the hidden CSRF field found there. */
-    private String submit(String page, String... namesAndValues) throws Exception {
-        boolean differentTarget = namesAndValues.length % 2 == 1;
-        String target = differentTarget ? namesAndValues[0] : page;
-        String html = browser.send(request(page).build(), HttpResponse.BodyHandlers.ofString()).body();
-        Matcher csrf = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"").matcher(html);
-        assertThat(csrf.find()).as("CSRF field on " + page).isTrue();
-        // Browsers load a page's styles before anyone can press its buttons.
-        browser.send(request("/css/chatpal.css").build(), HttpResponse.BodyHandlers.discarding());
-
-        StringBuilder body = new StringBuilder("_csrf=" + encode(csrf.group(1)));
-        for (int i = differentTarget ? 1 : 0; i < namesAndValues.length; i += 2) {
-            body.append('&').append(namesAndValues[i]).append('=').append(encode(namesAndValues[i + 1]));
-        }
-        return browser.send(request(target).header("Content-Type", "application/x-www-form-urlencoded")
-                .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build(), HttpResponse.BodyHandlers.ofString()).body();
-    }
-
-    private HttpRequest.Builder request(String path) {
-        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
-    }
-
-    private static String encode(String value) {
-        return URLEncoder.encode(value, StandardCharsets.UTF_8);
+    private String register(String name) throws Exception {
+        inbox.reset();
+        String codePage = submit("/register", "displayName", name, "email", email, "username", "pages_test",
+                "password", "correct horse");
+        assertThat(codePage).contains(email).contains("autocomplete=\"one-time-code\"");
+        assertThat(submit("/verify", "code", "nonsense")).contains("isn&#039;t right");
+        return submit("/verify", "code", inbox.next().code());
     }
 }

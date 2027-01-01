@@ -6,7 +6,7 @@ A chat application for private and group conversations, built with Java and Spri
 
 The free server sleeps after 15 minutes without visitors. The first visit after that takes about a minute to load.
 
-You can register, chat privately or in groups, and see messages, typing, read ticks and online status live.
+You can register with your email or Google account, chat privately or in groups, and see messages, typing, read ticks and online status live.
 
 ## Technology
 
@@ -14,18 +14,31 @@ You can register, chat privately or in groups, and see messages, typing, read ti
 |---|---|
 | Backend | Java 21, Spring Boot 4.1, Spring MVC |
 | Live messaging | Spring WebSocket with STOMP |
-| Security | Spring Security, JWT in an HttpOnly cookie, BCrypt |
+| Security | Spring Security, JWT in an HttpOnly cookie, BCrypt, Google login (OpenID Connect) |
 | Data | Hibernate (Spring Data JPA), Flyway, MySQL |
 | Pages | JSP, Bootstrap 5.3, plain JavaScript modules |
+| Email | Brevo, through its web API |
 | Hosting | Docker on Render, TiDB Cloud (MySQL-compatible) |
 
 ## How accounts work
 
-- Logging in sets a signed token that lasts 12 hours. It is kept in a cookie that page scripts cannot read, so the server stores no sessions.
-- Passwords are stored as BCrypt hashes. An unknown username takes as long to reject as a wrong password.
-- Five wrong passwords block that username for 15 minutes from the address they came from. Twenty block the address itself.
+- An account is created only after the code sent to its email has been entered. Unfinished sign-ups expire after an hour.
+- People log in with their username or email. A forgotten password is replaced with the help of an emailed code, which also logs out every device.
+- Codes have 6 digits, last 10 minutes, allow 5 tries and only work in the browser that asked for them. The database holds a keyed hash of the code, never the code.
+- Nobody gets more than 5 emails an hour, and nobody can request more than 20.
+- People can also continue with Google, and choose a username the first time. Google's answer is accepted only if it is signed by Google, recent, and meant for the login that this browser started. ChatPal reads the name and email from it and keeps no access to the Google account.
+- A Google login joins an existing account with the same email only if Google runs that mailbox: a Gmail address or a company address at Google. Otherwise the person logs in with their password.
+- Accounts made with Google have no password until their owner sets one through "Forgot password".
+- No page reveals whether an email has an account. Its owner is told by email instead.
+- New passwords need 10 characters, may not contain the account's own details and are checked against known data leaks. Only the first 5 characters of the password's SHA-1 hash are sent to [Pwned Passwords](https://haveibeenpwned.com/Passwords) for that.
+- Accounts from before emails were asked for are invited to add one when they log in.
+- Logging in sets a signed token that lasts 12 hours. It is kept in a cookie that page scripts cannot read, so the server stores no sessions. Each account has a login version, and raising it ends all earlier tokens.
+- Passwords are stored as BCrypt hashes. An unknown account takes as long to reject as a wrong password.
+- Five wrong passwords block that account for 15 minutes for the address they came from. Twenty block the address itself.
 - Logging out also ends the live connections that were opened with that login, and so does the end of the 12 hours.
 - Every form carries a CSRF token, and a content security policy allows only ChatPal's own files to load.
+
+The page at `/privacy` tells people what ChatPal keeps about them. It has to change together with what ChatPal stores, logs or sends to other services.
 
 ## Conversations API
 
@@ -91,6 +104,7 @@ The server also sends `PRESENCE` when someone goes online or offline, `CONVERSAT
 | Table | Holds |
 |---|---|
 | `users` | Accounts |
+| `email_codes` | Emailed codes that are waiting to be entered, with the details of accounts to be created |
 | `conversations` | Private chats and groups, with the number of the newest message |
 | `conversation_members` | Who is in each conversation and how far they have read |
 | `messages` | Message text, sender and time |
@@ -122,6 +136,10 @@ You need Java 21 and MySQL 9.7, with MySQL running. The commands are for PowerSh
    java -jar target\chatpal.war
    ```
 
+Without an email service, ChatPal writes its emails to the log, so you find the codes in the terminal. To send real emails, set `BREVO_API_KEY` and `MAIL_FROM` in `.env`.
+
+For Google login, create an OAuth client of the type "Web application" in the [Google Cloud console](https://console.cloud.google.com/auth/clients), with the redirect address `http://localhost:8080/login/oauth2/code/google`. Put its id and secret in `.env` as `CHATPAL_GOOGLE_CLIENT_ID` and `CHATPAL_GOOGLE_CLIENT_SECRET`. Without them, the button is not shown.
+
 On macOS or Linux, use `./mvnw` instead of `.\mvnw.cmd`. The script in step 3 only runs on Windows, so create the databases `chatpal` and `chatpal_test` yourself, along with a MySQL user that has all rights on both.
 
 To chat with yourself, log in as the second person in a private window. Two tabs of the same window share one login.
@@ -148,9 +166,12 @@ The server tests use a real database, `chatpal_test`, and never touch the develo
 |---|---|
 | `DB_URL` | `jdbc:mysql://<host>:4000/chatpal` |
 | `DB_USERNAME`, `DB_PASSWORD` | The database login |
+| `BREVO_API_KEY` | An API key from Brevo |
+| `MAIL_FROM` | The sender address confirmed in Brevo. The privacy page shows it as the address to write to |
+| `CHATPAL_GOOGLE_CLIENT_ID`, `CHATPAL_GOOGLE_CLIENT_SECRET` | The Google client, whose redirect address is `https://<site>/login/oauth2/code/google`. Optional |
 | `JWT_SECRET` | Generated by Render |
 
-The `prod` profile requires a verified, encrypted database connection and sends cookies only over HTTPS.
+The `prod` profile requires a verified, encrypted database connection and an email service, and sends cookies only over HTTPS.
 
 ## Fonts and icons
 

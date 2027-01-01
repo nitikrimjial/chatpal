@@ -72,7 +72,7 @@ class ConnectionSecurityTest extends LiveTest {
 
     @Test
     void loggingOutEndsTheConnectionsThatAreStillOpen() throws Exception {
-        String login = tokens.issue(new CurrentUser(asha.getId(), asha.getUsername()));
+        String login = tokens.issue(new CurrentUser(asha.getId(), asha.getUsername()), 0);
         ChatClient tab = ChatClient.open(port, login);
         TimeUnit.SECONDS.sleep(1); // Logins within the same second are identical.
         ChatClient otherDevice = open(asha);
@@ -86,7 +86,7 @@ class ConnectionSecurityTest extends LiveTest {
     @Test
     void aConnectionEndsWhenItsLoginRunsOut() throws Exception {
         Clock almostTwelveHoursAgo = Clock.offset(Clock.systemUTC(), JwtService.LIFETIME.negated().plusSeconds(3));
-        String token = new JwtService(secret, almostTwelveHoursAgo).issue(new CurrentUser(asha.getId(), asha.getUsername()));
+        String token = new JwtService(secret, almostTwelveHoursAgo).issue(new CurrentUser(asha.getId(), asha.getUsername()), 0);
         ChatClient ashas = ChatClient.open(port, token);
 
         assertThat(ashas.isOpen()).isTrue();
@@ -140,7 +140,7 @@ class ConnectionSecurityTest extends LiveTest {
     private WebSocketHttpHeaders headersFrom(String origin) {
         WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
         headers.setOrigin(origin);
-        headers.add("Cookie", "chatpal_token=" + tokens.issue(new CurrentUser(asha.getId(), asha.getUsername())));
+        headers.add("Cookie", "chatpal_token=" + tokens.issue(new CurrentUser(asha.getId(), asha.getUsername()), 0));
         return headers;
     }
 }

@@ -17,5 +17,13 @@ services:
         sync: false
       - key: DB_PASSWORD
         sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: CHATPAL_GOOGLE_CLIENT_ID
+        sync: false
+      - key: CHATPAL_GOOGLE_CLIENT_SECRET
+        sync: false
       - key: JWT_SECRET
         generateValue: true

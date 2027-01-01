@@ -1,8 +1,11 @@
 package com.chatpal.config;
 
+import com.chatpal.security.ActiveLogins;
 import com.chatpal.security.JwtCookieFilter;
+import com.chatpal.security.LeakedPasswords;
 import com.chatpal.security.LoginCookie;
 import com.chatpal.security.OpenConnections;
+import com.chatpal.security.PwnedPasswords;
 import jakarta.servlet.DispatcherType;
 import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,7 +41,8 @@ public class SecurityConfig {
             PathPatternRequestMatcher.withDefaults().matcher("/api/**"), PathPatternRequestMatcher.withDefaults().matcher("/ws"));
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, LoginCookie loginCookie, OpenConnections connections,
+    SecurityFilterChain securityFilterChain(HttpSecurity http, LoginCookie loginCookie, ActiveLogins logins,
+            GoogleConfig.GoogleLogin google, OpenConnections connections,
             @Value("${chatpal.secure-cookies}") boolean secureCookies) throws Exception {
         CookieCsrfTokenRepository csrfTokens = new CookieCsrfTokenRepository();
         csrfTokens.setCookieCustomizer(cookie -> cookie.secure(secureCookies).sameSite("Lax"));
@@ -47,14 +51,16 @@ public class SecurityConfig {
         csrfHandler.setCsrfRequestAttributeName(null);
         LoginUrlAuthenticationEntryPoint loginPage = new LoginUrlAuthenticationEntryPoint("/login");
 
+        google.addTo(http);
         return http
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.FORWARD, DispatcherType.ERROR).permitAll()
-                        .requestMatchers("/login", "/register", "/error", "/favicon.svg",
+                        .requestMatchers("/login", "/register", "/register/username", "/register/google", "/verify", "/verify/resend",
+                                "/forgot", "/reset", "/reset/resend", "/privacy", "/error", "/favicon.svg",
                                 "/css/**", "/js/**", "/fonts/**", "/webjars/**").permitAll()
                         .anyRequest().authenticated())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .addFilterBefore(new JwtCookieFilter(loginCookie), UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new JwtCookieFilter(loginCookie, logins), UsernamePasswordAuthenticationFilter.class)
                 // Without sessions, Spring Security takes every request for a new login. By default it would then
                 // replace the CSRF token each time and break the forms on pages that are already open.
                 .csrf(csrf -> csrf.csrfTokenRepository(csrfTokens).csrfTokenRequestHandler(csrfHandler)
@@ -102,6 +108,11 @@ public class SecurityConfig {
     @Bean
     PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
+    }
+
+    @Bean
+    LeakedPasswords leakedPasswords() {
+        return new PwnedPasswords("https://api.pwnedpasswords.com");
     }
 
     @Bean

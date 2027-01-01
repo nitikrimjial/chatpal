@@ -24,8 +24,20 @@ public class User {
     @Column(nullable = false, length = 60)
     private String displayName;
 
-    @Column(nullable = false, length = 100)
+    /** Null for people who signed up with Google and never set a password. */
+    @Column(length = 100)
     private String passwordHash;
+
+    /** Google's permanent id for the person. Null if the account is not connected to Google. */
+    private String googleId;
+
+    /** In lowercase. Null for accounts from before ChatPal asked for one. */
+    @Column(length = 254)
+    private String email;
+
+    /** Login tokens with another number than this one are no longer valid. */
+    @Column(nullable = false)
+    private int loginVersion;
 
     private Instant lastSeenAt;
 
@@ -56,6 +68,32 @@ public class User {
 
     public String getPasswordHash() {
         return passwordHash;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public void setEmail(String email) {
+        this.email = email;
+    }
+
+    public String getGoogleId() {
+        return googleId;
+    }
+
+    void setGoogleId(String googleId) {
+        this.googleId = googleId;
+    }
+
+    public int getLoginVersion() {
+        return loginVersion;
+    }
+
+    /** Also ends every login made with the old password. */
+    void changePassword(String newHash) {
+        passwordHash = newHash;
+        loginVersion++;
     }
 
     /** Null until the user has been online and left for the first time. */

@@ -109,7 +109,7 @@ class OnlineStatusTest extends LiveTest {
 
     /** "online" and "lastSeenAt", as Asha's page loads them. */
     private List<Object> statusOf(User user, long conversationId) throws Exception {
-        String token = tokens.issue(new CurrentUser(asha.getId(), asha.getUsername()));
+        String token = tokens.issue(new CurrentUser(asha.getId(), asha.getUsername()), 0);
         String json = HttpClient.newHttpClient().send(
                 HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/conversations"))
                         .header("Cookie", "chatpal_token=" + token).build(),

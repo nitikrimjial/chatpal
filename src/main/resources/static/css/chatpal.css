@@ -27,7 +27,7 @@ a:hover { text-decoration-thickness: 2px; }
 .container { max-width: 64rem; padding-inline: 1rem; }
 .brand { font: 700 1.75rem/1 var(--display); }
 
-:is(a, .btn, .show-password):focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: none; }
+:is(a, .btn, .show-password, .text-button):focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: none; }
 
 /* Buttons and fields */
 .btn { --bs-btn-border-radius: var(--field-radius); --bs-btn-font-weight: 600; }
@@ -53,50 +53,55 @@ a:hover { text-decoration-thickness: 2px; }
 .field-help { margin-top: .3rem; line-height: 1.35; color: var(--ink-soft); }
 .field-problem, .form-problem { color: var(--brick); font-weight: 500; }
 
-/* Login and register */
-.account-page { min-height: 100dvh; display: flex; flex-direction: column; background: var(--sky); }
-.account-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25rem 1rem; padding-top: 1.5rem; }
-.account-header p { color: var(--ink-soft); }
-.thread { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: .625rem; padding-block: 2rem 2.25rem; }
-.thread-row { display: flex; align-items: flex-end; gap: .75rem; }
-.thread-row.earlier { padding-left: 3.5rem; }
-.thread-row.mine { justify-content: flex-end; }
-.avatar { position: relative; flex: none; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: var(--ink); color: #fff; font: 600 1.25rem/1 var(--display); }
-.avatar::after { content: ""; position: absolute; right: 0; bottom: 0; width: .8rem; height: .8rem; border-radius: 50%; background: var(--leaf); border: 2px solid var(--sky); }
-.bubble { padding: .55em .85em .5em; border-radius: 1.75rem; background: #fff; font: 500 clamp(1.45rem, 3.5vw, 2.6rem)/1.15 var(--display); }
-.latest .bubble { border-bottom-left-radius: .35rem; }
-.mine .bubble { border-bottom-right-radius: .35rem; background: var(--marigold); }
-.dots { display: flex; gap: .3em; padding: .75em .8em; }
-.dots i { width: .34em; height: .34em; border-radius: 50%; background: var(--ink); }
-.account-form { background: #fff; padding-block: 1.5rem 1.75rem; }
-.form-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25rem 1.5rem; margin-bottom: 1rem; }
+/* Login, register and the other account pages. Two panes, like the chat page. On a phone, only the form. */
+.account-page { display: grid; grid-template-columns: minmax(26rem, 2fr) 3fr; min-height: 100dvh; }
+.account-pane { display: flex; flex-direction: column; padding: 1.5rem clamp(1.25rem, 5vw, 4.5rem) 2.5rem; background: #fff; }
+.account-form { width: 100%; max-width: 26rem; margin: auto; padding-top: 1.5rem; }
+.account-form h1 { margin-bottom: 1.25rem; font-size: 2rem; }
+.account-form h1:has(+ .intro) { margin-bottom: .5rem; }
+.account-form form { display: grid; gap: 1.125rem; }
+.intro { margin-bottom: 1.25rem; color: var(--ink-soft); overflow-wrap: anywhere; }
+.intro strong { color: var(--ink); font-weight: 600; }
 .form-problem, .form-note { margin-bottom: 1rem; }
-.form-submit { height: var(--field-height); padding-inline: 1.75rem; font: 600 1.1875rem/1 var(--display); }
+.account-form .form-problem { padding: .625rem 1rem; border-radius: var(--field-radius); background: #fbeceb; }
+.account-form .form-note { padding: .625rem 1rem; border-radius: var(--field-radius); background: var(--sky); }
+.form-submit { width: 100%; height: var(--field-height); font: 600 1.1875rem/1 var(--display); }
+.google-button { display: flex; align-items: center; justify-content: center; gap: .75rem; height: var(--field-height); border: 1.5px solid var(--line); border-radius: var(--field-radius); color: #1f1f1f; text-decoration: none; }
+.google-button:hover { background: #f5f8fb; border-color: var(--ink); }
+.or { display: flex; align-items: center; gap: 1rem; margin-block: 1rem .5rem; color: var(--ink-soft); }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--sky); }
+.beside-field { margin-top: -.5rem; text-align: right; }
+.other-page { margin-top: 1.5rem; }
+.privacy-link { padding-top: 1.5rem; }
+.code-input { font-size: 1.625rem; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: .3em; }
+.resend { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin-top: 1.5rem; }
+.resend p { flex-basis: 100%; color: var(--ink-soft); }
+.text-button { padding: 0; border: 0; background: none; color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
+.text-button:disabled { color: var(--ink-soft); font-weight: 400; text-decoration: none; }
 
-/* On one row, the button lines up with the fields rather than their labels. */
-@media (min-width: 768px) { .col-md-auto .form-submit { margin-top: calc(1.5em * 17 / 19 + .25rem); } }
-@media (min-width: 992px) { .col-lg-auto .form-submit { margin-top: calc(1.5em * 17 / 19 + .25rem); } }
-@media (max-width: 991.98px) { .col-lg-auto .form-submit { width: 100%; } }
-@media (max-width: 767.98px) {
-    .account-header { padding-top: 1rem; }
-    .thread { padding-block: 1.25rem 1.5rem; }
-    .thread-row.earlier { display: none; }
-    .avatar { width: 2.25rem; height: 2.25rem; font-size: 1.05rem; }
-    .bubble { font-size: 1.25rem; border-radius: 1.4rem; }
-    .form-submit { width: 100%; }
+/* The conversation beside the form is only a picture of one. */
+.sample { position: sticky; top: 0; height: 100dvh; user-select: none; }
+.sample .sample-title { min-height: 0; color: var(--ink); font: 600 1.25rem/1.3 var(--display); }
+.sample .messages-scroll { overflow: hidden; padding: 1rem clamp(1rem, 4vw, 3.5rem) 2.5rem; }
+
+@media (max-width: 859.98px) {
+    .account-page { grid-template-columns: minmax(0, 1fr); }
+    .account-page .sample { display: none; }
+    .account-form { margin-block: 0 auto; margin-inline: auto; }
 }
 
-/* One short entrance: the messages arrive, then it is the visitor's turn. */
-@media (prefers-reduced-motion: no-preference) {
-    .arriving .thread-row { animation: arrive .3s ease-out both; }
-    .arriving .latest { animation-delay: .4s; }
-    .arriving .mine { animation-delay: .9s; }
-    @keyframes arrive { from { opacity: 0; transform: translateY(.5rem); } }
-}
-
-/* The error page */
+/* The error and privacy pages */
 .app-bar { background: var(--sky); padding-block: .875rem; }
 .app-bar .container { display: flex; justify-content: space-between; align-items: center; min-height: 2.5rem; }
+.app-bar a.brand { color: inherit; text-decoration: none; }
+.reading { padding-block: 2.5rem 4rem; }
+.reading > * { max-width: 42rem; }
+.reading h1 { margin-bottom: .75rem; font-size: 2rem; }
+.reading h2 { margin: 2rem 0 .5rem; font: 600 1.375rem/1.3 var(--display); }
+.reading ul { margin: 0; padding-left: 1.25rem; }
+.reading li + li { margin-top: .5rem; }
+.reading ul + p { margin-top: 1rem; }
+.reading .updated { margin-top: 2.5rem; color: var(--ink-soft); }
 .notice { padding-block: 3rem; }
 .notice h1 { margin-bottom: .5rem; overflow-wrap: anywhere; }
 .notice p + p { margin-top: 1rem; }

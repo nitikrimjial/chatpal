@@ -28,7 +28,7 @@ class ApiSecurityTest extends ApiTest {
     @Test
     void requestsWithoutACsrfTokenAreRefused() throws Exception {
         User asha = user("asha", "Asha");
-        Cookie login = new Cookie("chatpal_token", tokens.issue(new CurrentUser(asha.getId(), "asha")));
+        Cookie login = new Cookie("chatpal_token", tokens.issue(new CurrentUser(asha.getId(), "asha"), 0));
 
         mvc.perform(post("/api/conversations/group").cookie(login)
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))

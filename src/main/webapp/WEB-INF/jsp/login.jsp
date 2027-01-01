@@ -1,34 +1,22 @@
 <%@ page contentType="text/html;charset=UTF-8" session="false" trimDirectiveWhitespaces="true" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="t" tagdir="/WEB-INF/tags" %>
-<t:account-page title="Log in" earlierMessage="Ravi is bringing the carrom board"
-                latestMessage="Are we still on for Sunday?" still="${not empty error}">
-    <div class="form-heading">
-        <h1>Log in to reply</h1>
-        <p>New to ChatPal? <a href="/register">Create an account</a></p>
-    </div>
-    <c:choose>
-        <c:when test="${not empty error}"><p class="form-problem" id="problem" role="alert"><c:out value="${error}"/></p></c:when>
-        <c:when test="${param.loggedout != null}"><p class="form-note" role="status">You're logged out.</p></c:when>
-        <c:when test="${param.expired != null}"><p class="form-note" role="status">That page had expired, so nothing was sent. Try again.</p></c:when>
-    </c:choose>
-    <form method="post" action="/login" class="row g-3">
+<c:choose>
+    <c:when test="${param.loggedout != null}"><c:set var="note" value="You're logged out."/></c:when>
+    <c:when test="${param.expired != null}"><c:set var="note" value="That page had expired, so nothing was sent. Try again."/></c:when>
+    <c:when test="${param.google == 'cancelled'}"><c:set var="note" value="You didn't finish logging in with Google."/></c:when>
+    <c:when test="${param.google == 'failed'}"><c:set var="problem" value="Logging in with Google didn't work. Try again, or use your password."/></c:when>
+    <c:when test="${param.google == 'password'}"><c:set var="problem" value="That email already has a ChatPal account. Log in with its password instead."/></c:when>
+</c:choose>
+<t:account-page title="Log in">
+    <t:form-message error="${empty error ? problem : error}" note="${note}"/>
+    <t:google-button/>
+    <form method="post" action="/login">
         <input type="hidden" name="_csrf" value="${_csrf.token}">
-        <div class="col-md">
-            <label class="form-label" for="username">Username</label>
-            <input class="form-control ${not empty error ? 'is-invalid' : ''}" id="username" name="username" value="<c:out value="${username}"/>"
-                   autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30" required
-                   <c:if test="${not empty error}">aria-invalid="true" aria-describedby="problem"</c:if>>
-        </div>
-        <div class="col-md">
-            <label class="form-label" for="password">Password</label>
-            <div class="password-field">
-                <input class="form-control ${not empty error ? 'is-invalid' : ''}" id="password" name="password" type="password"
-                       autocomplete="current-password" required
-                       <c:if test="${not empty error}">aria-invalid="true" aria-describedby="problem" autofocus</c:if>>
-                <button type="button" class="show-password" aria-label="Show password" hidden>Show</button>
-            </div>
-        </div>
-        <div class="col-md-auto"><button class="btn btn-primary form-submit">Log in</button></div>
+        <t:field name="username" label="Username or email" value="${username}" autocomplete="username" maxlength="254" wrong="${not empty error}"/>
+        <t:field name="password" label="Password" type="password" autocomplete="current-password" wrong="${not empty error}" focus="${not empty error}"/>
+        <p class="beside-field"><a href="/forgot">Forgot password?</a></p>
+        <button class="btn btn-primary form-submit">Log in</button>
     </form>
+    <p class="other-page">New to ChatPal? <a href="/register">Create an account</a></p>
 </t:account-page>
