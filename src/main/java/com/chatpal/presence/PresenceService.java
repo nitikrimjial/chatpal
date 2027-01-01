@@ -105,7 +105,7 @@ public class PresenceService {
 
     private void announce(long userId, Instant lastSeenAt) {
         try {
-            events.send(members.findUsernamesOfContacts(userId), new ChatEvent(ChatEvent.Type.PRESENCE,
+            events.send(members.findChatPartnersOf(userId), new ChatEvent(ChatEvent.Type.PRESENCE,
                     new ChatEvent.Presence(userId, lastSeenAt == null, lastSeenAt)));
         } catch (RuntimeException e) {
             log.warn("Could not announce a change of online status", e);

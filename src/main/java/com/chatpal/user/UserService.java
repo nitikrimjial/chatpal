@@ -1,12 +1,15 @@
 package com.chatpal.user;
 
+import com.chatpal.contact.BlockService;
 import com.chatpal.email.EmailAddress;
 import com.chatpal.security.ActiveLogins;
 import com.chatpal.security.Login;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -22,11 +25,13 @@ public class UserService implements ActiveLogins {
 
     private final UserRepository users;
     private final PasswordEncoder passwords;
+    private final BlockService blocks;
     private final String hashForUnknownUsers;
 
-    public UserService(UserRepository users, PasswordEncoder passwords) {
+    public UserService(UserRepository users, PasswordEncoder passwords, BlockService blocks) {
         this.users = users;
         this.passwords = passwords;
+        this.blocks = blocks;
         this.hashForUnknownUsers = passwords.encode("no user has this password");
     }
 
@@ -118,13 +123,15 @@ public class UserService implements ActiveLogins {
         return passwords.matches(password, hash.orElse(hashForUnknownUsers)) && hash.isPresent();
     }
 
-    /** People whose username starts with the given text, leaving out the person searching. */
+    /** People whose username starts with the given text, leaving out the person searching and anyone a block keeps apart from them. */
     public List<UserView> search(String text, long searcherId) {
         String start = normalize(text);
         if (start.isEmpty()) {
             return List.of();
         }
-        return users.findByUsernameStartingWithAndIdNotOrderByUsername(start, searcherId, Limit.of(MAX_SEARCH_RESULTS))
+        Set<Long> leftOut = new HashSet<>(blocks.hiddenFrom(searcherId));
+        leftOut.add(searcherId);
+        return users.findByUsernameStartingWithAndIdNotInOrderByUsername(start, leftOut, Limit.of(MAX_SEARCH_RESULTS))
                 .stream().map(UserView::of).toList();
     }
 

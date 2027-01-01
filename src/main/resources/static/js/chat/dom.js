@@ -31,12 +31,18 @@ export function icon(name) {
     return svg;
 }
 
-/** A coloured initial. The same person or group always gets the same colour. */
-export function face(id, name, { group = false, online = false, small = false } = {}) {
+/**
+ * Someone's photo, or a coloured initial without one. The same person or group always gets the same colour.
+ * The photo is the version number of a person's photo; 0 or nothing means they have none.
+ */
+export function face(id, name, { group = false, online = false, small = false, large = false, photo = 0 } = {}) {
     // People and groups are numbered separately, so this keeps person 4 and group 4 apart.
     const tone = (group ? id + 3 : id) % TONES;
-    const classes = ["face", `tone-${tone}`, group && "is-group", small && "face-small"].filter(Boolean).join(" ");
-    return element("span", { class: classes, "aria-hidden": "true" }, initial(name), online && element("span", { class: "dot" }));
+    const classes = ["face", `tone-${tone}`, group && "is-group", small && "face-small", large && "face-large"].filter(Boolean).join(" ");
+    // The version in the address lets browsers keep each photo. If it can't be loaded, the initial shows again.
+    return element("span", { class: classes, "aria-hidden": "true" }, initial(name),
+        photo > 0 && element("img", { src: `/api/users/${id}/photo?v=${photo}`, alt: "", draggable: "false", onerror: event => event.target.remove() }),
+        online && element("span", { class: "dot" }));
 }
 
 /** Changes a text only if it is different, so screen readers do not repeat it. */

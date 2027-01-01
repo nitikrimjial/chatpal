@@ -9,11 +9,15 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
 
     Optional<Conversation> findByPrivateKey(String privateKey);
 
-    /** Everything in a user's chat list. A private chat with no messages yet is only listed for whoever started it. */
+    /**
+     * Everything in a user's chat list. A private chat with no messages yet is only listed for whoever started it, and a
+     * deleted one only once there are new messages.
+     */
     @Query("""
-            select c from Conversation c
-            where c.id in (select m.id.conversationId from ConversationMember m where m.id.userId = :userId)
-              and (c.type = GROUP or c.lastSeq > 0 or c.createdBy.id = :userId)
+            select c from ConversationMember own join own.conversation c
+            where own.id.userId = :userId
+              and (c.type = GROUP or c.lastSeq > coalesce(own.clearedSeq, 0)
+                  or (c.createdBy.id = :userId and own.clearedSeq is null))
             """)
     List<Conversation> findListedFor(long userId);
 

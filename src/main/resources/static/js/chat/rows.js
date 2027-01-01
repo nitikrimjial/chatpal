@@ -5,8 +5,9 @@ const GROUP_PAUSE = 5 * 60 * 1000;
 export function threadRows(messages, { myId, firstUnread = null, pending = [] }) {
     const rows = [];
     let previous = null;
+    let unreadMarked = firstUnread === null;
     const all = [
-        ...messages.map(message => ({ key: `m${message.seq}`, message, senderId: message.senderId })),
+        ...messages.filter(({ hidden }) => !hidden).map(message => ({ key: `m${message.seq}`, message, senderId: message.senderId })),
         ...pending.map(waiting => ({ key: `p${waiting.clientId}`, message: waiting, senderId: myId, pending: waiting })),
     ];
     for (const { key, message, senderId, pending: waiting = null } of all) {
@@ -15,8 +16,10 @@ export function threadRows(messages, { myId, firstUnread = null, pending = [] })
         if (newDay) {
             rows.push({ kind: "day", key: `d${key}`, sentAt: message.sentAt });
         }
-        const startsUnread = !waiting && message.seq === firstUnread;
+        // The first unread message itself may be one I deleted for myself.
+        const startsUnread = !waiting && !unreadMarked && message.seq >= firstUnread;
         if (startsUnread) {
+            unreadMarked = true;
             rows.push({ kind: "unread", key: "unread" });
         }
         const first = newDay || startsUnread || previous.senderId !== senderId || sentAt - previous.sentAt >= GROUP_PAUSE;

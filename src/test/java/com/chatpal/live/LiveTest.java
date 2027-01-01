@@ -55,6 +55,8 @@ abstract class LiveTest {
         transaction.executeWithoutResult(status -> {
             String theirs = "(select c.id from Conversation c where c.createdBy.id in :people)";
             for (String delete : List.of(
+                    "delete from Contact c where c.id.ownerId in :people",
+                    "delete from Block b where b.id.blockerId in :people",
                     "delete from Message m where m.conversation.id in " + theirs,
                     "delete from ConversationMember m where m.conversation.id in " + theirs,
                     "delete from Conversation c where c.createdBy.id in :people",

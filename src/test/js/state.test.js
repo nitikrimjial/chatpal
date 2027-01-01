@@ -280,3 +280,94 @@ function seqs() {
 function typing(now) {
     return state.typing(TRIP, now).map(({ userId }) => userId);
 }
+
+test("a new name or photo shows in every chat and on messages that are already loaded", () => {
+    state.putConversation({ ...group(), id: 11, type: "PRIVATE", title: "Ravi" });
+    state.openThread(TRIP, [message(RAVI, 1)], 30);
+    state.applyMessage(from(RAVI, 2));
+
+    state.applyProfile({ userId: RAVI, displayName: "Ravi Sharma", photoVersion: 4 });
+
+    for (const id of [TRIP, 11]) {
+        assert.equal(state.member(id, RAVI).displayName, "Ravi Sharma");
+        assert.equal(state.member(id, RAVI).photoVersion, 4);
+    }
+    assert.deepEqual(state.thread(TRIP).messages.map(({ senderName }) => senderName), ["Ravi Sharma", "Ravi Sharma"]);
+    assert.equal(state.get(TRIP).lastMessage.senderName, "Ravi Sharma");
+});
+
+test("a new name that arrives while the list is loading is not lost", () => {
+    state.setConversations([group()], [{ type: "PROFILE", data: { userId: RAVI, displayName: "Ravi Sharma", photoVersion: 4 } }]);
+
+    assert.equal(state.member(TRIP, RAVI).displayName, "Ravi Sharma");
+});
+
+test("an edit or delete shows in the thread and the chat list", () => {
+    state.openThread(TRIP, [message(RAVI, 1)], 30);
+    state.applyMessage(from(RAVI, 2));
+
+    state.applyChange({ ...message(RAVI, 2, "fixed"), editedAt: "2026-01-02T10:05:00Z" });
+    assert.deepEqual(texts(), ["message 1", "fixed"]);
+    assert.equal(state.get(TRIP).lastMessage.content, "fixed");
+
+    state.applyChange({ ...message(RAVI, 2, ""), deleted: true });
+    assert.equal(state.thread(TRIP).messages[1].deleted, true);
+    assert.equal(state.get(TRIP).lastMessage.deleted, true);
+    assert.equal(state.unread(TRIP), 2);
+});
+
+test("messages that were loaded before a change but arrive after it don't bring the old text back", () => {
+    state.openThread(TRIP, [message(RAVI, 3)], 1);
+    for (const seq of [1, 2, 3, 4]) {
+        state.applyChange({ ...message(RAVI, seq, ""), deleted: true });
+    }
+
+    state.addOlder(TRIP, [message(RAVI, 1), message(RAVI, 2)]);
+    state.addNewer(TRIP, [message(RAVI, 4)]);
+    state.refreshThread(TRIP, [message(RAVI, 1), message(RAVI, 2), message(RAVI, 3)]);
+    state.setConversations([{ ...group(), lastSeq: 4, lastMessage: message(RAVI, 4) }]);
+
+    assert.deepEqual(texts(), ["", "", "", ""]);
+    assert.equal(state.get(TRIP).lastMessage.deleted, true);
+});
+
+test("a message I deleted for myself stays hidden after a later edit", () => {
+    state.openThread(TRIP, [message(RAVI, 1)], 30);
+    state.applyChange({ ...message(RAVI, 1, ""), hidden: true });
+    state.applyChange({ ...message(RAVI, 1, "fixed"), editedAt: "2026-01-02T10:05:00Z" });
+
+    assert.equal(state.thread(TRIP).messages[0].hidden, true);
+});
+
+test("after a lost connection, loaded messages are replaced by how they are now", () => {
+    state.openThread(TRIP, [message(RAVI, 1), message(RAVI, 2)], 30);
+    state.applyMessage(from(RAVI, 3));
+
+    state.refreshThread(TRIP, [message(RAVI, 1), { ...message(RAVI, 2, "fixed"), editedAt: "2026-01-02T10:05:00Z" }]);
+
+    assert.deepEqual(texts(), ["message 1", "fixed", "message 3"]);
+});
+
+test("archived chats have their own list and stay out of the total", () => {
+    state.setConversations([group(), { ...group(), id: 11, archived: true, lastSeq: 2 }]);
+
+    assert.deepEqual(state.sorted().map(({ id }) => id), [TRIP]);
+    assert.deepEqual(state.sorted(true).map(({ id }) => id), [11]);
+    assert.equal(state.unreadTotal(), 0);
+    assert.equal(state.unreadTotal(true), 2);
+});
+
+test("a private chat that was deleted on another page goes away, but a new empty one stays", () => {
+    const privateChat = { ...group(), type: "PRIVATE" };
+    state.setConversations([{ ...privateChat, id: 11, lastSeq: 1, lastMessage: message(RAVI, 1) }]);
+    state.putConversation({ ...privateChat, id: 12 });
+
+    state.setConversations([]);
+
+    assert.equal(state.get(11), undefined);
+    assert.equal(state.get(12).id, 12);
+});
+
+function texts() {
+    return state.thread(TRIP).messages.map(({ content }) => content);
+}

@@ -52,6 +52,11 @@ public class ConversationMember implements Persistable<MemberId> {
     @Column(nullable = false, updatable = false)
     private Instant joinedAt;
 
+    private Instant archivedAt;
+
+    /** The number of the last message from before the user deleted the chat. Null if they never did. */
+    private Long clearedSeq;
+
     // The id is known before saving, so Spring Data needs to be told whether this is an insert.
     @Transient
     private boolean isNew = true;
@@ -71,6 +76,17 @@ public class ConversationMember implements Persistable<MemberId> {
     /** Moves the read position forward, never backwards and never past the newest message. */
     public void markReadUpTo(long seq) {
         lastReadSeq = Math.max(lastReadSeq, Math.min(seq, conversation.getLastSeq()));
+    }
+
+    /** Messages that arrive later do not take it out of the archive. */
+    public void setArchived(boolean archived) {
+        archivedAt = archived ? Times.now() : null;
+    }
+
+    /** Deletes the chat on this member's side. The read position stays, or the other person's ticks would say "read". */
+    public void clear() {
+        clearedSeq = conversation.getLastSeq();
+        archivedAt = null;
     }
 
     public void makeAdmin() {
@@ -103,6 +119,15 @@ public class ConversationMember implements Persistable<MemberId> {
 
     public MemberRole getRole() {
         return role;
+    }
+
+    public boolean isArchived() {
+        return archivedAt != null;
+    }
+
+    /** Messages up to this number no longer exist for this member. */
+    public long getClearedSeq() {
+        return clearedSeq == null ? 0 : clearedSeq;
     }
 
     public long getLastReadSeq() {

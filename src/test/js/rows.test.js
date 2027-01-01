@@ -40,6 +40,14 @@ test("messages waiting to be sent come last and join my group", () => {
     assert.equal(rows.at(-1).pending.clientId, "a1");
 });
 
+test("messages I deleted for myself leave no trace", () => {
+    const messages = [at(2, "10:00"), { ...at(3, "10:01"), hidden: true }, { ...at(2, "10:02"), hidden: true }, at(2, "10:03")];
+
+    const rows = threadRows(messages, { myId: ME, firstUnread: 2 });
+
+    assert.deepEqual(rows.map(({ kind, message }) => message?.seq ?? kind), ["day", 1, "unread", 4]);
+});
+
 test("every row has its own key", () => {
     const rows = threadRows([at(2, "10:00", "2026-01-01"), at(2, "10:00", "2026-01-02")], {
         myId: ME, firstUnread: 2, pending: [{ clientId: "a1", content: "Hi", sentAt: new Date("2026-01-02T10:01:00").toISOString() }],

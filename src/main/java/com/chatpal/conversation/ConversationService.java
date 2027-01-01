@@ -3,6 +3,9 @@ package com.chatpal.conversation;
 import com.chatpal.common.ApiException;
 import com.chatpal.common.ChatEvent;
 import com.chatpal.common.LiveEvents;
+import com.chatpal.contact.BlockId;
+import com.chatpal.contact.BlockService;
+import com.chatpal.message.HiddenMessageRepository;
 import com.chatpal.message.Message;
 import com.chatpal.message.MessageRepository;
 import com.chatpal.presence.PresenceService;
@@ -14,11 +17,9 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.LongFunction;
 import java.util.stream.Collectors;
@@ -41,21 +42,25 @@ public class ConversationService {
     private final ConversationRepository conversations;
     private final ConversationMemberRepository members;
     private final MessageRepository messages;
+    private final HiddenMessageRepository hiddenMessages;
     private final UserRepository users;
     private final TransactionTemplate transaction;
     private final PresenceService presence;
     private final LiveEvents events;
+    private final BlockService blocks;
 
     public ConversationService(ConversationRepository conversations, ConversationMemberRepository members,
-            MessageRepository messages, UserRepository users, TransactionTemplate transaction,
-            PresenceService presence, LiveEvents events) {
+            MessageRepository messages, HiddenMessageRepository hiddenMessages, UserRepository users, TransactionTemplate transaction,
+            PresenceService presence, LiveEvents events, BlockService blocks) {
         this.conversations = conversations;
         this.members = members;
         this.messages = messages;
+        this.hiddenMessages = hiddenMessages;
         this.users = users;
         this.transaction = transaction;
         this.presence = presence;
         this.events = events;
+        this.blocks = blocks;
     }
 
     /** The user's conversations, the most recently active first. */
@@ -71,11 +76,18 @@ public class ConversationService {
         Map<Long, Message> newestById = messages.findNewestIn(ids).stream()
                 .collect(Collectors.toMap(message -> message.getConversation().getId(), Function.identity()));
 
+        Set<Long> hidden = blocks.hiddenFrom(userId);
+        Set<Long> hiddenNewest = newestById.isEmpty() ? Set.of()
+                : hiddenMessages.findHiddenFrom(userId, newestById.values().stream().map(Message::getId).toList());
+
         Comparator<Conversation> byActivity = Comparator.comparing(conversation -> lastActivity(conversation, newestById));
         return listed.stream()
                 .sorted(byActivity.reversed())
-                .map(conversation -> ConversationView.of(conversation, membersById.get(conversation.getId()),
-                        newestById.get(conversation.getId()), userId, presence::isOnline))
+                .map(conversation -> {
+                    Message newest = newestById.get(conversation.getId());
+                    return ConversationView.of(conversation, membersById.get(conversation.getId()), newest, userId,
+                            newest != null && hiddenNewest.contains(newest.getId()), presence::isOnline, hidden);
+                })
                 .toList();
     }
 
@@ -84,6 +96,7 @@ public class ConversationService {
         if (userId == otherId) {
             throw ApiException.badRequest("Choose someone other than yourself.");
         }
+        blocks.requireNoneBetween(userId, List.of(otherId));
         String key = Conversation.privateKeyFor(userId, otherId);
         Conversation chat = conversations.findByPrivateKey(key).orElseGet(() -> {
             try {
@@ -97,7 +110,7 @@ public class ConversationService {
     }
 
     private Conversation createPrivateChat(long userId, long otherId) {
-        Map<Long, User> people = lockUsers(Set.of(userId, otherId));
+        Map<Long, User> people = users.lockAll(Set.of(userId, otherId));
         Conversation chat = conversations.save(Conversation.privateChat(people.get(userId), people.get(otherId)));
         for (User person : people.values()) {
             members.save(new ConversationMember(chat, person, MemberRole.MEMBER));
@@ -113,7 +126,8 @@ public class ConversationService {
             throw ApiException.badRequest("Choose at least one other person.");
         }
         requireRoomFor(ids.size());
-        Map<Long, User> people = lockUsers(ids);
+        blocks.requireNoneBetween(creatorId, memberIds.stream().filter(id -> id != creatorId).toList());
+        Map<Long, User> people = users.lockAll(ids);
 
         Conversation group = conversations.save(Conversation.group(name, people.get(creatorId)));
         people.forEach((id, person) -> members.save(
@@ -140,8 +154,9 @@ public class ConversationService {
         Set<Long> addedIds = new HashSet<>(newIds);
         current.forEach(member -> addedIds.remove(member.getUser().getId()));
         requireRoomFor(current.size() + addedIds.size());
+        blocks.requireNoneBetween(userId, addedIds);
 
-        for (User user : lockUsers(addedIds).values()) {
+        for (User user : users.lockAll(addedIds).values()) {
             ConversationMember added = new ConversationMember(group, user, MemberRole.MEMBER);
             // Earlier messages can be read, but do not count as unread.
             added.markReadUpTo(group.getLastSeq());
@@ -171,20 +186,46 @@ public class ConversationService {
         announce(member.getConversation());
     }
 
+    /** Only changes the user's own list. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void setArchived(long conversationId, long userId, boolean archived) {
+        ConversationMember member = requireMember(conversationId, userId);
+        member.setArchived(archived);
+        events.send(List.of(member.getUser().getUsername()), new ChatEvent(ChatEvent.Type.CONVERSATION,
+                views(member.getConversation()).apply(userId)));
+    }
+
+    /** Deletes a private chat on the user's side. What both people have deleted is removed for good. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void clear(long conversationId, long userId) {
+        ConversationMember member = lock(conversationId, userId);
+        if (member.getConversation().getType() == ConversationType.GROUP) {
+            throw ApiException.badRequest("Leave the group instead.");
+        }
+        member.clear();
+        long clearedByAll = members.findAllIn(List.of(conversationId)).stream()
+                .mapToLong(ConversationMember::getClearedSeq).min().orElse(0);
+        if (clearedByAll > 0) {
+            messages.deleteUpTo(conversationId, clearedByAll);
+        }
+        events.send(List.of(member.getUser().getUsername()), new ChatEvent(ChatEvent.Type.CONVERSATION_REMOVED,
+                new ChatEvent.ConversationRemoved(conversationId)));
+    }
+
     /** Remembers how far someone has read and shows it to the members. Ignores anyone who is not one of them. */
     @Transactional
     public void markRead(long conversationId, long userId, long seq) {
         long newest = conversations.findById(conversationId).map(Conversation::getLastSeq).orElse(0L);
         long lastRead = Math.min(seq, newest);
         if (members.moveReadPosition(conversationId, userId, lastRead) > 0) {
-            events.send(members.findUsernamesIn(conversationId), new ChatEvent(ChatEvent.Type.READ,
+            events.send(members.findAudienceOf(userId, conversationId), new ChatEvent(ChatEvent.Type.READ,
                     new ChatEvent.Read(conversationId, userId, lastRead)));
         }
     }
 
     /** Tells the other members that someone is typing. Ignores anyone who is not one of them. */
     public void showTyping(long conversationId, CurrentUser user) {
-        List<String> others = new ArrayList<>(members.findUsernamesIn(conversationId));
+        List<String> others = new ArrayList<>(members.findAudienceOf(user.id(), conversationId));
         if (others.remove(user.username())) {
             events.send(others, new ChatEvent(ChatEvent.Type.TYPING, new ChatEvent.Typing(conversationId, user.id())));
         }
@@ -192,10 +233,8 @@ public class ConversationService {
 
     /** Outsiders get the same answer as for a conversation that does not exist. */
     @Transactional(readOnly = true)
-    public void requireMember(long conversationId, long userId) {
-        if (!members.existsById(new MemberId(conversationId, userId))) {
-            throw conversationNotFound();
-        }
+    public ConversationMember requireMember(long conversationId, long userId) {
+        return members.findById(new MemberId(conversationId, userId)).orElseThrow(ConversationService::conversationNotFound);
     }
 
     /**
@@ -228,20 +267,6 @@ public class ConversationService {
         }
     }
 
-    /**
-     * Locks people before they are put in a conversation. TiDB locks them anyway when the rows that point to them are
-     * saved. Taking the locks first, always lowest id first, keeps two requests from each waiting for the other. One
-     * query per person, because TiDB can give up on a query that locks several rows others are also locking.
-     */
-    private Map<Long, User> lockUsers(Set<Long> ids) {
-        Map<Long, User> locked = new LinkedHashMap<>();
-        for (Long id : new TreeSet<>(ids)) {
-            locked.put(id, users.findLockedById(id)
-                    .orElseThrow(() -> ApiException.notFound("That account no longer exists.")));
-        }
-        return locked;
-    }
-
     /** Sends the conversation to its members, each seeing it their own way. */
     private LongFunction<ConversationView> announce(Conversation conversation) {
         LongFunction<ConversationView> views = views(conversation);
@@ -257,7 +282,10 @@ public class ConversationService {
         List<Long> id = List.of(conversation.getId());
         List<ConversationMember> everyone = members.findAllIn(id);
         Message newest = messages.findNewestIn(id).stream().findFirst().orElse(null);
-        return viewerId -> ConversationView.of(conversation, everyone, newest, viewerId, presence::isOnline);
+        Set<Long> whoHidNewest = newest == null ? Set.of() : hiddenMessages.findWhoHid(newest.getId());
+        List<BlockId> among = blocks.among(everyone.stream().map(member -> member.getUser().getId()).toList());
+        return viewerId -> ConversationView.of(conversation, everyone, newest, viewerId,
+                whoHidNewest.contains(viewerId), presence::isOnline, BlockService.others(among, viewerId));
     }
 
     private static Instant lastActivity(Conversation conversation, Map<Long, Message> newestById) {

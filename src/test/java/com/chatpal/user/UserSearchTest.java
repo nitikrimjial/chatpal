@@ -35,10 +35,10 @@ class UserSearchTest extends ApiTest {
     }
 
     @Test
-    void sendsNothingButTheNamesAndId() throws Exception {
+    void sendsNothingButTheNamesIdAndPhotoVersion() throws Exception {
         user("zz_ravi", "Ravi");
 
-        search("zz_ravi").andExpect(jsonPath("$[0].length()").value(3));
+        search("zz_ravi").andExpect(jsonPath("$[0].length()").value(4));
     }
 
     @Test

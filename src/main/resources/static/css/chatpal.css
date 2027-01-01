@@ -102,6 +102,7 @@ a:hover { text-decoration-thickness: 2px; }
 .long-text li + li { margin-top: .5rem; }
 .long-text ul + p { margin-top: 1rem; }
 .long-text .updated { margin-top: 2.5rem; color: var(--ink-soft); }
+.long-text p + p { margin-top: .75rem; }
 .notice { padding-block: 3rem; }
 .notice h1 { margin-bottom: .5rem; overflow-wrap: anywhere; }
 .notice p + p { margin-top: 1rem; }

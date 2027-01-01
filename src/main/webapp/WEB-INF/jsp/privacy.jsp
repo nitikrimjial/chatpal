@@ -12,9 +12,12 @@
         <ul>
             <li><strong>Your name, username and email.</strong> The email is for logging in, for the codes ChatPal sends you and for news about your password.</li>
             <li><strong>Your password</strong>, scrambled in a way that can't be reversed. Nobody can look it up.</li>
+            <li><strong>Your profile,</strong> if you fill it in: a photo, a few words about you, and links. ChatPal shrinks the photo and removes hidden details such as where it was taken. Removing a photo deletes it.</li>
+            <li><strong>Your contacts,</strong> your own names for them, and the people you blocked.</li>
             <li><strong>Your chats:</strong> who is in them, the messages, when they were sent and how far you have read.</li>
             <li><strong>When you were last online.</strong></li>
         </ul>
+        <p>You can edit a message for 15 minutes, and delete it at any time. Deleting it for everyone removes its text from ChatPal, but someone may already have read, copied or exported it. Deleting it for you, or deleting a whole chat, only changes your side; once both of you have deleted a private chat, its messages are removed from ChatPal. An exported chat is made on your own device.</p>
         <p>If you start signing up but never enter the code, the sign-up stops working after an hour. Its details are removed the next time anyone asks ChatPal for a code.</p>
 
         <h2>If you continue with Google</h2>
@@ -22,11 +25,16 @@
 
         <h2>Who can see what</h2>
         <ul>
-            <li>Anyone with a ChatPal account can find you by your username, and sees your name.</li>
+            <li>Anyone with a ChatPal account can find you by your username, and sees your name, photo, about me and links.</li>
             <li>People you share a chat with also see when you are or were online and how far you have read. Someone who joins a group can read its earlier messages.</li>
+            <li>Only you see your contacts, your names for them, who you blocked and which chats you archived. ChatPal doesn't tell people that you added or blocked them.</li>
+            <li>People you blocked, or who blocked you, don't see your profile, photo or when you are online. In groups you share, you still see each other's messages and names.</li>
             <li>Other people on ChatPal never see your email.</li>
             <li>Messages are encrypted on their way to and from ChatPal, but not end to end. The person who runs this site could read them in the database, so don't send passwords or bank details in a chat.</li>
         </ul>
+
+        <h2>If you report someone</h2>
+        <p>The person who runs this site gets an email with your name, the name of the person you reported, your reason and your note. Messages aren't included, and the person you reported isn't told.</p>
 
         <h2>Services ChatPal relies on</h2>
         <ul>

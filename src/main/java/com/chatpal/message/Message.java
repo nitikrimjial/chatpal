@@ -35,11 +35,16 @@ public class Message {
     @JoinColumn(name = "sender_id", nullable = false, updatable = false)
     private User sender;
 
-    @Column(nullable = false, updatable = false, length = MAX_LENGTH)
+    /** Empty once the message is deleted. */
+    @Column(nullable = false, length = MAX_LENGTH)
     private String content;
 
     @Column(nullable = false, updatable = false)
     private Instant sentAt;
+
+    private Instant editedAt;
+
+    private Instant deletedAt;
 
     protected Message() {
     }
@@ -51,6 +56,18 @@ public class Message {
         this.sender = sender;
         this.content = content;
         this.sentAt = Times.now();
+    }
+
+    public void edit(String newContent) {
+        content = newContent;
+        editedAt = Times.now();
+    }
+
+    /** The row stays, because unread counts and read positions depend on unbroken message numbers. */
+    public void delete() {
+        content = "";
+        editedAt = null;
+        deletedAt = Times.now();
     }
 
     public Long getId() {
@@ -75,5 +92,14 @@ public class Message {
 
     public Instant getSentAt() {
         return sentAt;
+    }
+
+    /** Null if the text was never changed. */
+    public Instant getEditedAt() {
+        return editedAt;
+    }
+
+    public boolean isDeleted() {
+        return deletedAt != null;
     }
 }

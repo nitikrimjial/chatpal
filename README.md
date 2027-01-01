@@ -8,6 +8,11 @@ The free server sleeps after 15 minutes without visitors. The first visit after 
 
 You can register with your email or Google account, chat privately or in groups, and see messages, typing, read ticks and online status live.
 
+- **Profiles:** a photo, an "about me" and links. Contacts can have names that only you see.
+- **Messages:** edit your own for 15 minutes, and delete them for yourself or for everyone.
+- **Chats:** archive, delete or export them as a text file.
+- **Safety:** block and report people.
+
 ## Technology
 
 | Area | Used |
@@ -53,12 +58,33 @@ All addresses need a logged-in user and return JSON. Requests that change someth
 | `PATCH /api/conversations/{id}` | Renames a group |
 | `POST /api/conversations/{id}/members` | Adds people to a group |
 | `DELETE /api/conversations/{id}/members/{userId}` | Removes someone, or leaves the group |
+| `PUT`, `DELETE /api/conversations/{id}/archive` | Archives a conversation in your own list, or takes it out again |
+| `DELETE /api/conversations/{id}/history` | Deletes a private chat on your side |
 | `GET /api/conversations/{id}/messages` | Reads messages, 30 at a time by default. `limit` allows up to 100, `beforeSeq` loads older ones, `afterSeq` newer ones |
+| `PATCH /api/messages/{id}` | Edits your own message, up to 15 minutes after sending it |
+| `DELETE /api/messages/{id}?for=me` | Hides a message on your side |
+| `DELETE /api/messages/{id}?for=everyone` | Removes the text of your own message |
 
 - Someone outside a conversation gets the same "not found" answer as for one that does not exist.
 - Only a group's admin can rename it or change its members. If the admin leaves, the person who has been in the group longest takes over.
 - A unique key for each pair of people means two of them can never end up with two private chats, even if both start one at the same moment.
-- Changes to a group lock its row, so they happen one after another.
+- Changes to a group lock its row, so they happen one after another. Sending, editing and deleting messages use the same lock.
+- A deleted message keeps its row and number, without its text. Once both people have deleted a private chat, its messages are removed from the database.
+
+## People API
+
+| Request | Does |
+|---|---|
+| `GET /api/users/{id}/profile` | Shows someone's profile |
+| `GET /api/users/{id}/photo` | Loads someone's photo |
+| `PUT /api/me/profile` | Changes your own name, about me and links |
+| `PUT`, `DELETE /api/me/photo` | Changes or removes your own photo |
+| `/api/contacts` | Lists and changes your contacts and your names for them |
+| `/api/blocks` | Lists, blocks and unblocks people |
+| `POST /api/users/{id}/report` | Emails a report to the address in `MAIL_FROM` |
+
+- Every photo is decoded and saved again as a small JPEG, which drops hidden details such as the place it was taken.
+- A block stops private messages both ways, and hides photo, profile and online status from each other. Nobody is told about it.
 
 ## Live messaging
 
@@ -71,7 +97,7 @@ A page connects to `/ws` with its login cookie, using STOMP over WebSocket, and 
 | `/app/typing` | `conversationId` | `TYPING`, except for the person typing |
 | `/app/read` | `conversationId`, `seq` | `READ` with how far that person has read |
 
-The server also sends `PRESENCE` when someone goes online or offline, `CONVERSATION` when a group is created or changed, `CONVERSATION_REMOVED` to someone who is no longer in a group, and `ERROR` when something was refused.
+The server also sends `PRESENCE` when someone goes online or offline, `CONVERSATION` when a group is created or changed or you archive a chat, `CONVERSATION_REMOVED` when you are no longer in a group or deleted a chat, `MESSAGE_CHANGED` when a message was edited or deleted, `PROFILE` when someone changes their name or photo, `PEOPLE` to your own pages when your contacts or blocks change, and `ERROR` when something was refused.
 
 - Events are sent only after the change is saved, so nobody sees a message that was lost.
 - The `clientId` comes back with the message, so the sender's page can match it to the one it already shows.
@@ -92,9 +118,14 @@ The server also sends `PRESENCE` when someone goes online or offline, `CONVERSAT
 | `rows.js`, `format.js` | Group messages, and write dates and names |
 | `live.js`, `api.js` | Talk to the server |
 | `panels.js`, `people-search.js` | Start chats and manage groups |
+| `people.js`, `profiles.js` | Know your contacts and blocks, and show profiles |
+| `photo-editor.js`, `crop.js` | Move and zoom a profile photo before it is uploaded |
+| `tools.js`, `menu.js`, `export.js` | Edit, delete, archive and export through small menus |
+| `dialogs.js` | Opens panels and asks before something is deleted |
 | `dom.js` | Builds page elements, always adding text as text and never as HTML |
 
-- After a lost connection the page reconnects by itself and loads what it missed.
+- After a lost connection the page reconnects by itself and loads what it missed, including edits and deleted messages.
+- An exported chat is put together in the browser. The server keeps no copy.
 - Messages are numbered, so the page notices a missing one and fetches it instead of showing a gap.
 - A message counts as read once the end of the conversation has been on the screen of a visible page.
 - A message the server did not confirm is marked, and the writer decides whether to send it again. The page never resends on its own, because the first try may have arrived.
@@ -103,11 +134,14 @@ The server also sends `PRESENCE` when someone goes online or offline, `CONVERSAT
 
 | Table | Holds |
 |---|---|
-| `users` | Accounts |
+| `users`, `profile_links` | Accounts and their profiles |
 | `email_codes` | Emailed codes that are waiting to be entered, with the details of accounts to be created |
 | `conversations` | Private chats and groups, with the number of the newest message |
 | `conversation_members` | Who is in each conversation and how far they have read |
 | `messages` | Message text, sender and time |
+| `hidden_messages` | Messages someone deleted only for themselves |
+| `profile_photos` | Small profile photos |
+| `contacts`, `blocks` | Who saved or blocked whom |
 
 Messages are numbered 1, 2, 3 and so on within each conversation. The number is assigned while the conversation row is locked, which keeps messages in order and makes the unread count a subtraction. Flyway creates the tables when the application starts.
 

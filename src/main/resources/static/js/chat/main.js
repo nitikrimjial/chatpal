@@ -5,8 +5,11 @@ import { element, face, hidden, icon, setText, showItems } from "./dom.js";
 import { clockTime, dayLabel, lastSeen, listTime, plural } from "./format.js";
 import { connectLive } from "./live.js";
 import { createPanels } from "./panels.js";
+import { People } from "./people.js";
+import { createProfiles } from "./profiles.js";
 import { threadRows } from "./rows.js";
 import { ChatState } from "./state.js";
+import { createTools } from "./tools.js";
 
 const PAGE = 30;
 const MAX_PAGE = 100;
@@ -14,12 +17,15 @@ const MAX_LENGTH = 2000;
 const TYPING_EVERY = 2000;
 const NO_ANSWER_AFTER = 15_000;
 const TRY_AGAIN_AFTER = 5000;
+const LONG_PRESS = 500;
+const PROBLEM_LASTS = 8000;
 
 const byId = id => document.getElementById(id);
 const app = byId("chat-app");
 const myId = Number(app.dataset.userId);
 const api = createApi(app.dataset.csrf);
 const state = new ChatState(myId);
+const people = new People(myId);
 const draft = byId("draft");
 const scroller = byId("messages-scroll");
 
@@ -35,26 +41,51 @@ let placed = false;
 let cameFromList = false;
 let lastTypingSent = 0;
 let typingTimer;
+let problemTimer;
+// My message that is being edited in the message box, or null.
+let editing = null;
+let savingEdit = false;
+let showingArchive = false;
+// Messages may have been edited or deleted while there was no connection.
+let recheckMessages = false;
 let loadingOlder = false;
-let refreshing = false;
+let refreshing = null;
 let refreshAgain = false;
 let eventsWhileLoading = null;
 const loading = new Map();
 const catchingUp = new Set();
 const drafts = new Map();
 
+function showConversation(conversation) {
+    state.putConversation(conversation);
+    location.hash = `chat-${conversation.id}`;
+    draw();
+}
+
+const profiles = createProfiles({
+    api, people, announce,
+    onOpen: showConversation,
+    onMe: showMe,
+    /** A block also changes what the server tells about chats, so those are loaded again. */
+    onPeople: (reload = false) => reload ? refreshEverything() : draw(),
+});
+
 const panels = createPanels({
-    api, state, myId,
-    onOpen(conversation) {
-        state.putConversation(conversation);
-        location.hash = `chat-${conversation.id}`;
-        draw();
-    },
+    api, people, state, myId,
+    onPerson: profiles.openPerson,
+    onOpen: showConversation,
     onChanged(conversation) {
         state.putConversation(conversation);
         draw();
     },
     onLeft: removeConversation,
+});
+
+const tools = createTools({
+    api, people, state, myId, draw, announce, showProblem,
+    onEdit: startEditing,
+    onLeave: panels.leave,
+    onRemoved: removeConversation,
 });
 
 // Logging in as someone else in another tab replaces the login of this one too.
@@ -72,6 +103,7 @@ try {
 const live = connectLive({
     async onUp() {
         showConnection("");
+        recheckMessages = true;
         await refreshEverything();
     },
     onDown: () => showConnection(listLoaded ? "Connection lost. Trying to reconnect…" : "Connecting…"),
@@ -82,17 +114,17 @@ const live = connectLive({
 
 // ---- Loading ----
 
-async function refreshEverything() {
+/** Done once everything is at least as new as it was when this was called. */
+function refreshEverything() {
     refreshAgain = true;
-    if (refreshing) {
-        return;
-    }
-    refreshing = true;
-    while (refreshAgain) {
-        refreshAgain = false;
-        await loadEverything();
-    }
-    refreshing = false;
+    refreshing ??= (async () => {
+        while (refreshAgain) {
+            refreshAgain = false;
+            await loadEverything();
+        }
+        refreshing = null;
+    })();
+    return refreshing;
 }
 
 async function loadEverything() {
@@ -100,7 +132,8 @@ async function loadEverything() {
     const hadUnread = state.unread(openId) > 0;
     eventsWhileLoading = [];
     try {
-        const list = await api.conversations();
+        const [list, contacts, blocked] = await Promise.all([api.conversations(), api.contacts(), api.blocks()]);
+        people.load(contacts, blocked);
         state.unsavedReads(list).forEach(read => live.send("read", read));
         state.setConversations(list, eventsWhileLoading);
         listLoaded = true;
@@ -121,7 +154,40 @@ async function loadEverything() {
     followAddress();
     draw();
     if (openId !== null && openId === wasOpen) {
+        if (recheckMessages) {
+            await recheckThread(openId);
+        }
         await loadThread(openId);
+    }
+}
+
+/** Loads the messages we already have again, to see how they are now. */
+async function recheckThread(id) {
+    const thread = state.thread(id);
+    if (!thread || thread.messages.length === 0) {
+        recheckMessages = false;
+        return;
+    }
+    const newest = state.newestLoaded(id);
+    const fresh = [];
+    let after = thread.messages[0].seq - 1;
+    try {
+        while (after < newest) {
+            const page = await api.messages(id, { afterSeq: after, limit: MAX_PAGE });
+            if (page.length === 0) {
+                break;
+            }
+            fresh.push(...page);
+            after = page.at(-1).seq;
+        }
+    } catch {
+        // The next connection tries again.
+        return;
+    }
+    if (state.thread(id) === thread) {
+        state.refreshThread(id, fresh);
+        recheckMessages = false;
+        draw();
     }
 }
 
@@ -232,6 +298,7 @@ function followAddress() {
 }
 
 async function open(id) {
+    stopEditing();
     keepDraft();
     cameFromList = openId === null && listLoaded && cameFromList;
     openId = id;
@@ -270,6 +337,7 @@ function focusOnConversation() {
 }
 
 function close() {
+    stopEditing();
     keepDraft();
     const left = openId;
     openId = null;
@@ -278,6 +346,9 @@ function close() {
 }
 
 function removeConversation(id) {
+    if (id === openId) {
+        stopEditing();
+    }
     state.remove(id);
     drafts.delete(id);
     if (id === openId) {
@@ -309,6 +380,12 @@ function handle({ type, data }) {
         case "MESSAGE":
             receive(data);
             break;
+        case "MESSAGE_CHANGED":
+            state.applyChange(data);
+            if (editing?.id === data.id && data.deleted) {
+                stopEditing();
+            }
+            break;
         case "READ":
             state.applyRead(data);
             break;
@@ -318,13 +395,24 @@ function handle({ type, data }) {
         case "PRESENCE":
             state.applyPresence(data);
             break;
+        case "PROFILE":
+            state.applyProfile(data);
+            people.applyProfile(data);
+            if (data.userId === myId) {
+                showMe(data);
+            }
+            break;
+        case "PEOPLE":
+            refreshEverything();
+            break;
         case "CONVERSATION":
             state.putConversation(data);
             break;
         case "CONVERSATION_REMOVED": {
-            const title = state.get(data.conversationId)?.title;
-            if (data.conversationId === openId && title) {
-                listNews = `You are no longer in ${title}.`;
+            const gone = state.get(data.conversationId);
+            // A private chat only goes away because I deleted it.
+            if (data.conversationId === openId && gone?.type === "GROUP") {
+                listNews = `You are no longer in ${gone.title}.`;
             }
             removeConversation(data.conversationId);
             break;
@@ -358,7 +446,7 @@ function receive(event) {
         loadThread(id);
     }
     if (message.senderId !== myId) {
-        announce(`${message.senderName}: ${message.content}`);
+        announce(`${people.nameOf(message.senderId, message.senderName)}: ${message.content}`);
     }
 }
 
@@ -387,6 +475,10 @@ document.addEventListener("visibilitychange", () => {
 byId("composer").addEventListener("submit", event => {
     event.preventDefault();
     const content = draft.value.trim();
+    if (editing) {
+        saveEdit(content);
+        return;
+    }
     if (!content || !live.connected) {
         return;
     }
@@ -396,6 +488,62 @@ byId("composer").addEventListener("submit", event => {
     atBottom = true;
     lastTypingSent = 0;
     sendMessage(content);
+    draft.focus();
+});
+
+/** Puts one of my messages into the message box, in place of what I was writing. */
+function startEditing(message) {
+    keepDraft();
+    editing = message;
+    draft.value = message.content;
+    showEditing("Editing your message");
+    draft.focus();
+}
+
+/** Brings back what I was writing before. */
+function stopEditing() {
+    if (editing) {
+        editing = null;
+        draft.value = drafts.get(openId) ?? "";
+        showEditing("");
+    }
+}
+
+function showEditing(text) {
+    byId("editing").hidden = !editing;
+    byId("editing-note").textContent = text;
+    byId("send").setAttribute("aria-label", editing ? "Save" : "Send");
+    fitDraft();
+}
+
+async function saveEdit(content) {
+    const message = editing;
+    if (!content || savingEdit) {
+        return;
+    }
+    savingEdit = true;
+    try {
+        if (content !== message.content) {
+            await api.editMessage(message.id, content);
+            state.applyChange({ ...message, content, editedAt: new Date().toISOString() });
+        }
+        if (editing === message) {
+            stopEditing();
+            draft.focus();
+        }
+        draw();
+    } catch (problem) {
+        if (editing === message) {
+            showEditing(problem.message);
+        }
+        announce(problem.message);
+    } finally {
+        savingEdit = false;
+    }
+}
+
+byId("stop-editing").addEventListener("click", () => {
+    stopEditing();
     draft.focus();
 });
 
@@ -417,6 +565,9 @@ function sendMessage(content) {
 }
 
 draft.addEventListener("keydown", event => {
+    if (event.key === "Escape" && editing) {
+        stopEditing();
+    }
     // On a touch keyboard, Enter starts a new line and the button sends.
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing && matchMedia("(pointer: fine)").matches) {
         event.preventDefault();
@@ -426,7 +577,7 @@ draft.addEventListener("keydown", event => {
 
 draft.addEventListener("input", () => {
     fitDraft();
-    if (draft.value.trim() && Date.now() - lastTypingSent > TYPING_EVERY) {
+    if (!editing && draft.value.trim() && Date.now() - lastTypingSent > TYPING_EVERY) {
         lastTypingSent = Date.now();
         live.send("typing", { conversationId: openId });
     }
@@ -442,7 +593,7 @@ function fitDraft() {
 }
 
 function keepDraft() {
-    if (openId !== null) {
+    if (openId !== null && !editing) {
         drafts.set(openId, draft.value);
     }
 }
@@ -492,9 +643,13 @@ function draw() {
 
 function drawList() {
     const now = Date.now();
-    const conversations = state.sorted();
+    const archivedCount = state.sorted(true).length;
+    showingArchive &&= archivedCount > 0;
+    const conversations = state.sorted(showingArchive);
     showItems(byId("conversations"), conversations.map(conversation => {
-        const { id, title, lastMessage } = conversation;
+        const { id, lastMessage } = conversation;
+        const title = titleOf(conversation);
+        const photo = photoOf(conversation);
         const isOpen = id === openId;
         const unread = state.unread(id);
         const online = conversation.type === "PRIVATE" && Boolean(otherPerson(conversation)?.online);
@@ -502,10 +657,10 @@ function drawList() {
         const at = lastMessage ? listTime(lastMessage.sentAt) : "";
         return {
             key: String(id),
-            look: JSON.stringify([title, isOpen, unread, online, preview, at]),
+            look: JSON.stringify([title, photo, isOpen, unread, online, preview, at]),
             draw: () => element("li", {},
                 element("a", { class: `conversation-link${unread ? " has-unread" : ""}`, href: `#chat-${id}`, "aria-current": isOpen && "true" },
-                    face(faceId(conversation), title, { group: conversation.type === "GROUP", online }),
+                    face(faceId(conversation), title, { group: conversation.type === "GROUP", online, photo }),
                     element("span", { class: "conversation-name", dir: "auto" }, title, online && hidden(", online")),
                     element("span", { class: "conversation-time" }, at),
                     element("span", { class: "conversation-preview", dir: "auto" }, preview),
@@ -513,20 +668,38 @@ function drawList() {
         };
     }));
 
+    byId("archive-close").hidden = !showingArchive;
+    const archivedUnread = state.unreadTotal(true);
+    showItems(byId("archive-row"), archivedCount > 0 && !showingArchive ? [{
+        key: "archive", look: String(archivedUnread),
+        draw: () => element("button", { type: "button", class: "archive-button", onclick: () => showArchive(true) }, icon("archive"), "Archived",
+            archivedUnread > 0 && element("span", { class: "unread-count" }, archivedUnread > 99 ? "99+" : String(archivedUnread), hidden(" unread"))),
+    }] : []);
     setText(byId("list-note"), listProblem || listNews || (!listLoaded ? "Loading your chats…"
-        : conversations.length === 0 ? "You have no chats yet. Start one with someone whose username you know." : ""));
+        : conversations.length === 0 && archivedCount === 0 ? "You have no chats yet. Start one with someone whose username you know." : ""));
     byId("nothing-open").firstElementChild.textContent = !listLoaded ? ""
-        : conversations.length ? "Choose a chat to read it here." : "Your messages will appear here.";
+        : conversations.length || archivedCount ? "Choose a chat to read it here." : "Your messages will appear here.";
     const total = state.unreadTotal();
-    document.title = `${total ? `(${total}) ` : ""}${state.get(openId)?.title ?? "Chats"} | ChatPal`;
+    document.title = `${total ? `(${total}) ` : ""}${openId === null ? "Chats" : titleOf(state.get(openId))} | ChatPal`;
 }
+
+function showArchive(show) {
+    showingArchive = show;
+    draw();
+    (show ? byId("archive-close") : byId("archive-row").querySelector("button"))?.focus();
+}
+
+byId("archive-close").addEventListener("click", () => showArchive(false));
 
 function previewOf({ type, lastMessage }) {
     if (!lastMessage) {
         return "No messages yet";
     }
-    const { senderId, senderName, content } = lastMessage;
-    return senderId === myId ? `You: ${content}` : type === "GROUP" ? `${senderName}: ${content}` : content;
+    const { senderId, senderName, content, deleted, hidden: hiddenForMe } = lastMessage;
+    if (deleted || hiddenForMe) {
+        return "Message deleted";
+    }
+    return senderId === myId ? `You: ${content}` : type === "GROUP" ? `${people.nameOf(senderId, senderName)}: ${content}` : content;
 }
 
 function drawConversation() {
@@ -539,10 +712,19 @@ function drawConversation() {
     }
     const isGroup = conversation.type === "GROUP";
     const online = !isGroup && Boolean(otherPerson(conversation)?.online);
-    byId("conversation-avatar").replaceChildren(face(faceId(conversation), conversation.title, { group: isGroup, online }));
-    byId("conversation-title").textContent = conversation.title;
+    const title = titleOf(conversation);
+    const photo = photoOf(conversation);
+    showItems(byId("conversation-avatar"), [{
+        key: "face", look: JSON.stringify([openId, title, photo, online]),
+        draw: () => face(faceId(conversation), title, { group: isGroup, online, photo }),
+    }]);
+    setText(byId("title-button"), title);
     setText(byId("conversation-status"), typingText(conversation, Date.now()) || statusOf(conversation));
     byId("group-button").hidden = !isGroup;
+    const blocked = !isGroup && people.isBlocked(otherPerson(conversation)?.userId);
+    byId("composer").hidden = blocked;
+    byId("blocked-note").hidden = !blocked;
+    setText(byId("blocked-note-text"), `You blocked ${title}.`);
     drawThread();
     if (atBottom) {
         scroller.scrollTop = scroller.scrollHeight;
@@ -568,44 +750,108 @@ function drawThread() {
             default: {
                 const progress = !row.mine ? "" : row.pending ? (row.pending.problem ?? "waiting")
                     : state.isReadByOthers(openId, row.message.seq) ? "read" : "sent";
+                const name = people.nameOf(row.senderId, row.message.senderName);
+                const photo = state.member(openId, row.senderId)?.photoVersion;
                 return {
                     key: row.key,
-                    look: JSON.stringify([row.first, row.last, progress, row.message.senderName]),
-                    draw: () => drawMessage(row, progress, isGroup),
+                    look: JSON.stringify([row.first, row.last, progress, name, photo, row.message.content, row.message.editedAt, row.message.deleted]),
+                    draw: () => drawMessage(row, { progress, isGroup, name, photo }),
                 };
             }
         }
     });
-    for (const { userId, displayName } of thread ? state.typing(openId, Date.now()) : []) {
+    for (const { userId, displayName, photoVersion } of thread ? state.typing(openId, Date.now()) : []) {
         items.push({
-            key: `typing-${userId}`, look: "",
+            key: `typing-${userId}`, look: String(photoVersion),
             draw: () => element("li", { class: "message first last", "aria-hidden": "true" },
-                element("span", { class: "side" }, face(userId, displayName, { small: true })),
+                element("span", { class: "side" }, face(userId, people.nameOf(userId, displayName), { small: true, photo: photoVersion })),
                 element("div", { class: "message-bubble typing-dots" }, element("i"), element("i"), element("i"))),
         });
     }
     showItems(byId("messages"), items);
+    keepOneMenuReachable();
 
     const note = byId("messages-note");
     setText(note, threadProblem || (!thread ? "Loading messages…" : items.length > 0 ? ""
-        : isGroup ? "No messages yet. Write the first one." : `Say hello to ${conversation.title}.`));
+        : isGroup ? "No messages yet. Write the first one." : `Say hello to ${titleOf(conversation)}.`));
     note.classList.toggle("alone", items.length === 0);
+}
+
+/** Tab stops at one message's menu button, and the arrow keys go to the others. */
+function keepOneMenuReachable(wanted = null) {
+    const buttons = [...byId("messages").querySelectorAll(".message-menu")];
+    const reachable = wanted ?? (buttons.includes(document.activeElement) ? document.activeElement : buttons.at(-1));
+    for (const button of buttons) {
+        button.tabIndex = button === reachable ? 0 : -1;
+    }
+}
+
+byId("messages").addEventListener("keydown", event => {
+    const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+    if (step && event.target.matches(".message-menu")) {
+        event.preventDefault();
+        const buttons = [...byId("messages").querySelectorAll(".message-menu")];
+        const next = buttons[buttons.indexOf(event.target) + step];
+        if (next) {
+            keepOneMenuReachable(next);
+            next.focus();
+        }
+    }
+});
+
+// On a touch screen, holding a message opens its menu.
+let press;
+function menuButtonFor({ target, pointerType }) {
+    return pointerType !== "mouse" && target.closest(".message-bubble") && !target.closest("button")
+        && target.closest(".message").querySelector(".message-menu");
+}
+
+byId("messages").addEventListener("contextmenu", event => {
+    // Android reports the holding itself, and may end the touch before our own time is up.
+    const button = event.pointerType && menuButtonFor(event);
+    if (button) {
+        event.preventDefault();
+        clearTimeout(press);
+        if (button.getAttribute("aria-expanded") !== "true") {
+            button.click();
+        }
+    }
+});
+byId("messages").addEventListener("pointerdown", event => {
+    const button = menuButtonFor(event);
+    clearTimeout(press);
+    if (button) {
+        press = setTimeout(() => button.click(), LONG_PRESS);
+    }
+});
+for (const end of ["pointerup", "pointercancel", "pointermove"]) {
+    byId("messages").addEventListener(end, event => {
+        // Fingers tremble a little; scrolling ends in a pointercancel.
+        if (end !== "pointermove" || Math.hypot(event.movementX, event.movementY) > 8) {
+            clearTimeout(press);
+        }
+    });
 }
 
 const PROGRESS = { waiting: "Sending", sent: "Sent", read: "Read" };
 
-function drawMessage({ message, senderId, mine, first, last, pending }, progress, isGroup) {
+function drawMessage({ message, senderId, mine, first, last, pending }, { progress, isGroup, name, photo }) {
     const failed = Boolean(pending?.problem);
     const bubble = element("div", { class: "message-bubble" },
-        isGroup && !mine && first ? element("p", { class: "message-sender", dir: "auto" }, message.senderName)
-            : !mine && hidden(`${message.senderName}: `),
-        element("span", { class: "message-text", dir: "auto" }, message.content),
-        element("span", { class: "message-meta" }, clockTime(message.sentAt),
-            mine && icon(failed ? "problem" : progress), mine && !failed && hidden(PROGRESS[progress])));
-    const classes = ["message", mine && "mine", first && "first", last && "last", failed && "failed"].filter(Boolean).join(" ");
+        isGroup && !mine && first ? element("p", { class: "message-sender", dir: "auto" },
+            element("button", { type: "button", class: "name-button", onclick: () => profiles.openPerson(senderId) }, name))
+            : !mine && hidden(`${name}: `),
+        element("span", { class: "message-text", dir: "auto" }, message.deleted ? "This message was deleted" : message.content),
+        element("span", { class: "message-meta" }, message.editedAt && element("span", { class: "edited" }, "edited "), clockTime(message.sentAt),
+            mine && !message.deleted && icon(failed ? "problem" : progress), mine && !message.deleted && !failed && hidden(PROGRESS[progress])));
+    const menu = !pending && element("button", { type: "button", class: "icon-button message-menu", "aria-label": "Message options",
+        "aria-haspopup": "menu", "aria-expanded": "false", onclick: event => tools.openMessageMenu(event.currentTarget, message) }, icon("more"));
+    const classes = ["message", mine && "mine", first && "first", last && "last", failed && "failed", message.deleted && "is-deleted"].filter(Boolean).join(" ");
     return element("li", { class: classes },
-        !mine && element("span", { class: "side" }, last && face(senderId, message.senderName, { small: true })),
+        !mine && element("span", { class: "side" }, last && face(senderId, name, { small: true, photo })),
+        mine && menu,
         bubble,
+        !mine && menu,
         failed && element("p", { class: "message-problem" }, `${pending.problem} `,
             element("button", { type: "button", class: "link-button", onclick: () => sendAgain(pending) }, "Send again"),
             element("button", { type: "button", class: "link-button", onclick: () => discard(pending) }, "Delete")));
@@ -634,7 +880,7 @@ function drawJump() {
 }
 
 function drawSend() {
-    byId("send").disabled = !draft.value.trim() || !live.connected;
+    byId("send").disabled = !draft.value.trim() || (!editing && !live.connected);
 }
 
 function showConnection(text) {
@@ -642,6 +888,17 @@ function showConnection(text) {
     bar.hidden = !text;
     bar.textContent = text;
     drawSend();
+}
+
+/** For actions that have no place of their own to show what went wrong. */
+function showProblem(text) {
+    const bar = byId("problem");
+    bar.textContent = text;
+    bar.hidden = false;
+    clearTimeout(problemTimer);
+    problemTimer = setTimeout(() => {
+        bar.hidden = true;
+    }, PROBLEM_LASTS);
 }
 
 function announce(text) {
@@ -658,12 +915,27 @@ function statusOf(conversation) {
 }
 
 function typingText(conversation, now) {
-    const people = state.typing(conversation.id, now);
-    if (people.length === 0) {
+    const typing = state.typing(conversation.id, now);
+    if (typing.length === 0) {
         return "";
     }
     return conversation.type === "PRIVATE" ? "Typing…"
-        : people.length === 1 ? `${people[0].displayName} is typing…` : `${people.length} people are typing…`;
+        : typing.length === 1 ? `${people.nameOf(typing[0].userId, typing[0].displayName)} is typing…` : `${typing.length} people are typing…`;
+}
+
+/** A private chat is called what I call the other person. */
+function titleOf(conversation) {
+    const other = conversation.type === "PRIVATE" && otherPerson(conversation);
+    return other ? people.nameOf(other.userId, other.displayName) : conversation.title;
+}
+
+function photoOf(conversation) {
+    return conversation.type === "PRIVATE" ? otherPerson(conversation)?.photoVersion : 0;
+}
+
+function showMe({ displayName, photoVersion }) {
+    byId("me-face").replaceChildren(face(myId, displayName, { small: true, photo: photoVersion }));
+    setText(byId("me-name"), displayName);
 }
 
 function otherPerson(conversation) {
@@ -676,4 +948,25 @@ function faceId(conversation) {
 }
 
 byId("group-button").addEventListener("click", () => panels.openGroup(openId));
+byId("chat-menu").addEventListener("click", event => tools.openChatMenu(event.currentTarget, state.get(openId)));
+byId("title-button").addEventListener("click", () => {
+    const conversation = state.get(openId);
+    if (conversation.type === "GROUP") {
+        panels.openGroup(openId);
+    } else {
+        profiles.openPerson(otherPerson(conversation).userId);
+    }
+});
+byId("unblock").addEventListener("click", async () => {
+    const other = otherPerson(state.get(openId));
+    try {
+        await profiles.unblock(other.userId);
+        focusOnConversation();
+    } catch (problem) {
+        announce(problem.message);
+        setText(byId("blocked-note-text"), problem.message);
+    }
+});
+byId("me").addEventListener("click", profiles.openMe);
+showMe({ displayName: byId("me-name").textContent, photoVersion: Number(app.dataset.photo) });
 fitDraft();

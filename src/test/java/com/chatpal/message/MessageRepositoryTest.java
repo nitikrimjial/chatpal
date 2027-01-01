@@ -44,7 +44,7 @@ class MessageRepositoryTest {
 
     @Test
     void loadsOlderMessagesNewestFirst() {
-        assertThat(messages.findByConversationIdAndSeqLessThanOrderBySeqDesc(trip.getId(), 5, Limit.of(3)))
+        assertThat(messages.findByConversationIdAndSeqGreaterThanAndSeqLessThanOrderBySeqDesc(trip.getId(), 0, 5, Limit.of(3)))
                 .extracting(Message::getContent)
                 .containsExactly("trip 4", "trip 3", "trip 2");
     }

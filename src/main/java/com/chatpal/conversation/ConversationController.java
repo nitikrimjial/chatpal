@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -83,6 +84,24 @@ public class ConversationController {
     public ConversationView addMembers(@AuthenticationPrincipal CurrentUser current, @PathVariable long id,
             @Valid @RequestBody NewMembersRequest request) {
         return conversations.addMembers(id, current.id(), request.userIds());
+    }
+
+    @PutMapping("/{id}/archive")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void archive(@AuthenticationPrincipal CurrentUser current, @PathVariable long id) {
+        conversations.setArchived(id, current.id(), true);
+    }
+
+    @DeleteMapping("/{id}/archive")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void unarchive(@AuthenticationPrincipal CurrentUser current, @PathVariable long id) {
+        conversations.setArchived(id, current.id(), false);
+    }
+
+    @DeleteMapping("/{id}/history")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void clear(@AuthenticationPrincipal CurrentUser current, @PathVariable long id) {
+        conversations.clear(id, current.id());
     }
 
     @DeleteMapping("/{id}/members/{userId}")

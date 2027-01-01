@@ -1,18 +1,29 @@
 package com.chatpal.user;
 
 import com.chatpal.common.Times;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import org.hibernate.annotations.DynamicUpdate;
 
+// Updates only what changed. Otherwise saving a profile could undo a password reset or login saved at the same moment.
+@DynamicUpdate
 @Entity
 @Table(name = "users")
 public class User {
+
+    public static final int MAX_ABOUT = 200;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -23,6 +34,22 @@ public class User {
 
     @Column(nullable = false, length = 60)
     private String displayName;
+
+    /** What the person says about themselves. Null if nothing. */
+    @Column(length = MAX_ABOUT)
+    private String about;
+
+    @ElementCollection
+    @CollectionTable(name = "profile_links", joinColumns = @JoinColumn(name = "user_id"))
+    @OrderColumn(name = "place")
+    private List<ProfileLink> links = new ArrayList<>();
+
+    /**
+     * Goes up with every new photo. A removed photo turns it negative instead of back to 0, because browsers would take
+     * the next photo for an old one that had the same version.
+     */
+    @Column(nullable = false)
+    private int photoVersion;
 
     /** Null for people who signed up with Google and never set a password. */
     @Column(length = 100)
@@ -64,6 +91,34 @@ public class User {
 
     public String getDisplayName() {
         return displayName;
+    }
+
+    public String getAbout() {
+        return about == null ? "" : about;
+    }
+
+    public List<ProfileLink> getLinks() {
+        return List.copyOf(links);
+    }
+
+    public void changeProfile(String displayName, String about, List<ProfileLink> links) {
+        this.displayName = displayName;
+        this.about = about.isEmpty() ? null : about;
+        this.links.clear();
+        this.links.addAll(links);
+    }
+
+    /** 0 if there is no photo. */
+    public int getPhotoVersion() {
+        return Math.max(0, photoVersion);
+    }
+
+    public void photoAdded() {
+        photoVersion = Math.abs(photoVersion) + 1;
+    }
+
+    public void photoRemoved() {
+        photoVersion = -Math.abs(photoVersion);
     }
 
     public String getPasswordHash() {

@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.chatpal.message.MessageService;
 import com.chatpal.user.User;
 import com.chatpal.user.UserRepository;
 import jakarta.persistence.EntityManager;
@@ -31,6 +32,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Uses real, committed transactions, so it cleans up after itself instead of rolling back. */
@@ -44,6 +46,8 @@ class SimultaneousChangesTest {
     private UserRepository users;
     @Autowired
     private ConversationMemberRepository members;
+    @Autowired
+    private MessageService messages;
     @Autowired
     private EntityManager entityManager;
     @Autowired
@@ -65,6 +69,10 @@ class SimultaneousChangesTest {
         List<Long> people = List.of(asha.getId(), ravi.getId(), meera.getId());
         transaction.executeWithoutResult(status -> {
             for (String delete : List.of(
+                    "delete from Contact c where c.id.ownerId in :people",
+                    "delete from Block b where b.id.blockerId in :people",
+                    "delete from Message m where m.conversation.id in "
+                            + "(select c.id from Conversation c where c.createdBy.id in :people)",
                     "delete from ConversationMember m where m.conversation.id in "
                             + "(select c.id from Conversation c where c.createdBy.id in :people)",
                     "delete from Conversation c where c.createdBy.id in :people",
@@ -129,6 +137,59 @@ class SimultaneousChangesTest {
         ConversationMember saved = members.findById(ravis).orElseThrow();
         assertThat(saved.getRole()).isEqualTo(MemberRole.ADMIN);
         assertThat(saved.getLastReadSeq()).isEqualTo(7);
+    }
+
+    @RepeatedTest(20)
+    void peopleCanAddAndBlockEachOtherAtTheSameMoment() throws Exception {
+        List<Callable<Integer>> requests = new ArrayList<>();
+        for (User[] pair : new User[][] {{asha, ravi}, {ravi, asha}}) {
+            requests.add(() -> put(pair[0], "/api/contacts/" + pair[1].getId()));
+            requests.add(() -> put(pair[0], "/api/contacts/" + pair[1].getId()));
+            requests.add(() -> put(pair[0], "/api/blocks/" + pair[1].getId()));
+            requests.add(() -> put(pair[0], "/api/blocks/" + pair[1].getId()));
+        }
+
+        // Adding someone is refused once one of them has blocked the other.
+        assertThat(together(requests)).allMatch(status -> status < 500);
+    }
+
+    /** Everything that changes messages, all at once and by both people. */
+    @RepeatedTest(20)
+    void messagesCanBeChangedWhileTheChatIsDeleted() throws Exception {
+        long chat = open(asha, ravi);
+        transaction.executeWithoutResult(status -> messages.send(chat, asha.getId(), "secret plan", null));
+        long id = entityManager.createQuery("select m.id from Message m where m.conversation.id = :id", Long.class)
+                .setParameter("id", chat).getSingleResult();
+
+        List<Integer> answers = together(List.of(
+                () -> send(asha, MockMvcRequestBuilders.patch("/api/messages/" + id), "{\"content\": \"secret plan B\"}")
+                        .andReturn().getResponse().getStatus(),
+                () -> send(ravi, delete("/api/messages/" + id).param("for", "me"), "").andReturn().getResponse().getStatus(),
+                () -> send(asha, delete("/api/messages/" + id).param("for", "everyone"), "").andReturn().getResponse().getStatus(),
+                () -> send(asha, delete("/api/conversations/" + chat + "/history"), "").andReturn().getResponse().getStatus(),
+                () -> send(ravi, delete("/api/conversations/" + chat + "/history"), "").andReturn().getResponse().getStatus()));
+
+        assertThat(answers).allMatch(status -> status < 500);
+        assertThat(entityManager.createQuery("select count(m) from Message m where m.conversation.id = :id", Long.class)
+                .setParameter("id", chat).getSingleResult()).isZero();
+    }
+
+    @Test
+    void savingAProfileDoesNotUndoOtherChangesToTheAccount() {
+        transaction.executeWithoutResult(status -> {
+            User loadedEarlier = users.findById(asha.getId()).orElseThrow();
+            CompletableFuture.runAsync(() -> transaction.executeWithoutResult(
+                    other -> users.findById(asha.getId()).orElseThrow().setEmail("together@example.com"))).join();
+            loadedEarlier.changeProfile("Asha K", "Hello", List.of());
+        });
+
+        User saved = users.findById(asha.getId()).orElseThrow();
+        assertThat(saved.getEmail()).isEqualTo("together@example.com");
+        assertThat(saved.getDisplayName()).isEqualTo("Asha K");
+    }
+
+    private int put(User user, String path) throws Exception {
+        return send(user, MockMvcRequestBuilders.put(path), "{}").andReturn().getResponse().getStatus();
     }
 
     private long open(User user, User other) throws Exception {

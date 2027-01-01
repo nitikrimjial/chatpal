@@ -2,6 +2,13 @@
 
 const TYPING_LASTS = 3000;
 
+/** Whether one version of a message is later than another. Nothing comes after deleting. */
+function isLater(one, other) {
+    const stage = ({ hidden, deleted }) => hidden ? 2 : deleted ? 1 : 0;
+    const edited = ({ editedAt }) => editedAt ? Date.parse(editedAt) : 0;
+    return stage(one) === stage(other) ? edited(one) > edited(other) : stage(one) > stage(other);
+}
+
 export class ChatState {
     #myId;
     #conversations = new Map();
@@ -9,6 +16,8 @@ export class ChatState {
     #threads = new Map();
     #pending = new Map();
     #typing = new Map();
+    // Messages that were edited or deleted while this page was open. What is being loaded may still be older.
+    #changed = new Map();
 
     constructor(myId) {
         this.#myId = myId;
@@ -26,16 +35,18 @@ export class ChatState {
         return this.get(id)?.members.find(member => member.userId === userId);
     }
 
-    /** The conversations with the latest activity first. */
-    sorted() {
+    /** The conversations in my list, or those in my archive, with the latest activity first. */
+    sorted(archived = false) {
         const activity = conversation => Date.parse(conversation.lastMessage?.sentAt ?? conversation.createdAt);
-        return [...this.#conversations.values()].sort((a, b) => activity(b) - activity(a));
+        return [...this.#conversations.values()].filter(conversation => Boolean(conversation.archived) === archived)
+            .sort((a, b) => activity(b) - activity(a));
     }
 
     /** Events that arrived while the list was loading are applied to it again, because it may be older than they are. */
     setConversations(list, events = []) {
-        // Empty private chats are only listed for the person who started them. Nobody can leave one, so ours stay.
-        const unlisted = [...this.#conversations.values()].filter(({ type }) => type === "PRIVATE");
+        // Empty private chats are only listed for the person who started them, so ours stay. Others that are missing were
+        // deleted on another page.
+        const unlisted = [...this.#conversations.values()].filter(({ type, lastMessage }) => type === "PRIVATE" && !lastMessage);
         this.#conversations = new Map([...unlisted, ...list.map(conversation => this.#keepNewer(conversation))]
             .map(conversation => [conversation.id, conversation]));
         events.forEach(event => this.#replay(event));
@@ -51,11 +62,17 @@ export class ChatState {
             case "MESSAGE":
                 this.applyMessage(data);
                 break;
+            case "MESSAGE_CHANGED":
+                this.applyChange(data);
+                break;
             case "READ":
                 this.applyRead(data);
                 break;
             case "PRESENCE":
                 this.applyPresence(data);
+                break;
+            case "PROFILE":
+                this.applyProfile(data);
                 break;
             case "CONVERSATION":
                 this.putConversation(data);
@@ -77,6 +94,7 @@ export class ChatState {
             conversation.lastSeq = known.lastSeq;
             conversation.lastMessage = known.lastMessage;
         }
+        conversation.lastMessage &&= this.#latest(conversation.lastMessage);
         for (const member of conversation.members) {
             member.lastReadSeq = Math.max(member.lastReadSeq, this.member(conversation.id, member.userId)?.lastReadSeq ?? 0);
         }
@@ -108,8 +126,8 @@ export class ChatState {
         })).filter(({ seq, saved }) => seq > saved).map(({ conversationId, seq }) => ({ conversationId, seq }));
     }
 
-    unreadTotal() {
-        return [...this.#conversations.keys()].reduce((total, id) => total + this.unread(id), 0);
+    unreadTotal(archived = false) {
+        return this.sorted(archived).reduce((total, { id }) => total + this.unread(id), 0);
     }
 
     isReadByOthers(id, seq) {
@@ -118,7 +136,7 @@ export class ChatState {
     }
 
     openThread(id, messages, limit) {
-        this.#threads.set(id, { messages, atStart: messages.length < limit || messages[0].seq === 1 });
+        this.#threads.set(id, { messages: this.#allLatest(messages), atStart: messages.length < limit || messages[0].seq === 1 });
     }
 
     /** Forgets loaded messages, so the thread is loaded again when it is next opened. */
@@ -133,14 +151,44 @@ export class ChatState {
     addOlder(id, messages) {
         const thread = this.thread(id);
         const oldest = thread.messages[0]?.seq ?? Infinity;
-        thread.messages = [...messages.filter(({ seq }) => seq < oldest), ...thread.messages];
+        thread.messages = [...this.#allLatest(messages).filter(({ seq }) => seq < oldest), ...thread.messages];
         thread.atStart = messages.length === 0 || messages[0].seq === 1;
     }
 
     addNewer(id, messages) {
         const thread = this.thread(id);
         const newest = this.newestLoaded(id);
-        thread.messages = [...thread.messages, ...messages.filter(({ seq }) => seq > newest)];
+        thread.messages = [...thread.messages, ...this.#allLatest(messages).filter(({ seq }) => seq > newest)];
+    }
+
+    /** Replaces loaded messages by the same ones loaded again. Messages that arrived since then stay. */
+    refreshThread(id, messages) {
+        const thread = this.thread(id);
+        const newest = messages.at(-1)?.seq ?? 0;
+        thread.messages = [...this.#allLatest(messages), ...thread.messages.filter(({ seq }) => seq > newest)];
+    }
+
+    /** A message was edited or deleted. */
+    applyChange(message) {
+        const latest = this.#latest(message);
+        this.#changed.set(message.id, latest);
+        const conversation = this.get(message.conversationId);
+        if (conversation?.lastMessage?.id === message.id) {
+            conversation.lastMessage = latest;
+        }
+        const thread = this.thread(message.conversationId);
+        if (thread) {
+            thread.messages = thread.messages.map(loaded => loaded.id === message.id ? latest : loaded);
+        }
+    }
+
+    #latest(message) {
+        const known = this.#changed.get(message.id);
+        return known && isLater(known, message) ? known : message;
+    }
+
+    #allLatest(messages) {
+        return messages.map(message => this.#latest(message));
     }
 
     newestLoaded(id) {
@@ -190,6 +238,21 @@ export class ChatState {
             if (member) {
                 member.online = online;
                 member.lastSeenAt = lastSeenAt;
+            }
+        }
+    }
+
+    /** Someone has a new name or photo. */
+    applyProfile({ userId, displayName, photoVersion }) {
+        for (const [id, { lastMessage }] of this.#conversations) {
+            const member = this.member(id, userId);
+            if (member) {
+                Object.assign(member, { displayName, photoVersion });
+            }
+            for (const message of [lastMessage, ...this.thread(id)?.messages ?? []]) {
+                if (message?.senderId === userId) {
+                    message.senderName = displayName;
+                }
             }
         }
     }
