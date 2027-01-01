@@ -4,7 +4,7 @@
 <%-- Keep this true: change it together with what ChatPal stores, logs or sends to others, and update the date. --%>
 <t:page title="Privacy">
     <header class="app-bar"><div class="container"><a class="brand" href="/">ChatPal</a></div></header>
-    <main class="container reading">
+    <main class="container long-text">
         <h1>Privacy</h1>
         <p>This page says what ChatPal keeps about you, and why. ChatPal has no ads, doesn't track you on other sites and doesn't sell your data.</p>
 

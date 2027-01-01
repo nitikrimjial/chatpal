@@ -94,14 +94,14 @@ a:hover { text-decoration-thickness: 2px; }
 .app-bar { background: var(--sky); padding-block: .875rem; }
 .app-bar .container { display: flex; justify-content: space-between; align-items: center; min-height: 2.5rem; }
 .app-bar a.brand { color: inherit; text-decoration: none; }
-.reading { padding-block: 2.5rem 4rem; }
-.reading > * { max-width: 42rem; }
-.reading h1 { margin-bottom: .75rem; font-size: 2rem; }
-.reading h2 { margin: 2rem 0 .5rem; font: 600 1.375rem/1.3 var(--display); }
-.reading ul { margin: 0; padding-left: 1.25rem; }
-.reading li + li { margin-top: .5rem; }
-.reading ul + p { margin-top: 1rem; }
-.reading .updated { margin-top: 2.5rem; color: var(--ink-soft); }
+.long-text { padding-block: 2.5rem 4rem; }
+.long-text > * { max-width: 42rem; }
+.long-text h1 { margin-bottom: .75rem; font-size: 2rem; }
+.long-text h2 { margin: 2rem 0 .5rem; font: 600 1.375rem/1.3 var(--display); }
+.long-text ul { margin: 0; padding-left: 1.25rem; }
+.long-text li + li { margin-top: .5rem; }
+.long-text ul + p { margin-top: 1rem; }
+.long-text .updated { margin-top: 2.5rem; color: var(--ink-soft); }
 .notice { padding-block: 3rem; }
 .notice h1 { margin-bottom: .5rem; overflow-wrap: anywhere; }
 .notice p + p { margin-top: 1rem; }
