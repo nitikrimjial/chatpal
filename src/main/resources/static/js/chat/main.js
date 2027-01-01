@@ -1,6 +1,7 @@
 // The chat page: draws the list and the open conversation, and keeps both up to date.
 
 import { createApi } from "./api.js";
+import { createAppearance } from "./appearance.js";
 import { element, face, hidden, icon, setText, showItems } from "./dom.js";
 import { clockTime, dayLabel, lastSeen, listTime, plural } from "./format.js";
 import { connectLive } from "./live.js";
@@ -62,8 +63,11 @@ function showConversation(conversation) {
     draw();
 }
 
+const appearance = createAppearance({ api, state, draw, showProblem });
+
 const profiles = createProfiles({
     api, people, announce,
+    onAppearance: appearance.openApp,
     onOpen: showConversation,
     onMe: showMe,
     /** A block also changes what the server tells about chats, so those are loaded again. */
@@ -84,6 +88,7 @@ const panels = createPanels({
 const tools = createTools({
     api, people, state, myId, draw, announce, showProblem,
     onEdit: startEditing,
+    onTheme: appearance.openChat,
     onLeave: panels.leave,
     onRemoved: removeConversation,
 });
@@ -136,6 +141,7 @@ async function loadEverything() {
         people.load(contacts, blocked);
         state.unsavedReads(list).forEach(read => live.send("read", read));
         state.setConversations(list, eventsWhileLoading);
+        appearance.chatsLoaded();
         listLoaded = true;
         listProblem = "";
     } catch (problem) {
@@ -405,8 +411,12 @@ function handle({ type, data }) {
         case "PEOPLE":
             refreshEverything();
             break;
+        case "APPEARANCE":
+            appearance.appChanged(data);
+            break;
         case "CONVERSATION":
             state.putConversation(data);
+            appearance.chatChanged(data.id);
             break;
         case "CONVERSATION_REMOVED": {
             const gone = state.get(data.conversationId);
@@ -647,7 +657,7 @@ function drawList() {
     showingArchive &&= archivedCount > 0;
     const conversations = state.sorted(showingArchive);
     showItems(byId("conversations"), conversations.map(conversation => {
-        const { id, lastMessage } = conversation;
+        const { id, lastMessage, theme } = conversation;
         const title = titleOf(conversation);
         const photo = photoOf(conversation);
         const isOpen = id === openId;
@@ -657,9 +667,9 @@ function drawList() {
         const at = lastMessage ? listTime(lastMessage.sentAt) : "";
         return {
             key: String(id),
-            look: JSON.stringify([title, photo, isOpen, unread, online, preview, at]),
+            look: JSON.stringify([title, photo, isOpen && theme, isOpen, unread, online, preview, at]),
             draw: () => element("li", {},
-                element("a", { class: `conversation-link${unread ? " has-unread" : ""}`, href: `#chat-${id}`, "aria-current": isOpen && "true" },
+                element("a", { class: `conversation-link${unread ? " has-unread" : ""}`, href: `#chat-${id}`, "aria-current": isOpen && "true", "data-theme": isOpen && theme },
                     face(faceId(conversation), title, { group: conversation.type === "GROUP", online, photo }),
                     element("span", { class: "conversation-name", dir: "auto" }, title, online && hidden(", online")),
                     element("span", { class: "conversation-time" }, at),
@@ -707,6 +717,12 @@ function drawConversation() {
     app.classList.toggle("reading", Boolean(conversation));
     byId("nothing-open").hidden = Boolean(conversation);
     byId("open-conversation").hidden = !conversation;
+    // Without a theme of its own, a chat takes the colours of the app.
+    if (conversation?.theme) {
+        byId("conversation").dataset.theme = conversation.theme;
+    } else {
+        delete byId("conversation").dataset.theme;
+    }
     if (!conversation) {
         return;
     }

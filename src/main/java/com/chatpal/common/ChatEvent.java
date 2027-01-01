@@ -19,6 +19,8 @@ public record ChatEvent(Type type, Object data) {
         PROFILE,
         /** The user's contacts or blocks have changed. There is no data: the page loads everything again. */
         PEOPLE,
+        /** The user has chosen another look for the whole app. */
+        APPEARANCE,
         /** The answer to a page that asked whether its connection works. There is no data. */
         READY,
         /** Something the user sent was refused. */

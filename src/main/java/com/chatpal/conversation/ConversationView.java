@@ -1,5 +1,6 @@
 package com.chatpal.conversation;
 
+import com.chatpal.common.Theme;
 import com.chatpal.message.Message;
 import com.chatpal.message.MessageView;
 import java.time.Instant;
@@ -11,10 +12,11 @@ import java.util.function.LongPredicate;
  * A conversation as one of its members sees it.
  *
  * @param title the group's name, or the other person's name in a private chat
+ * @param theme the viewer's own choice, or null for the same as the rest of the app
  * @param lastMessage null until something is said, and after the viewer deleted the chat
  */
 public record ConversationView(long id, ConversationType type, String title, long lastSeq, long unread,
-        MessageView lastMessage, boolean archived, Instant createdAt, List<Member> members) {
+        MessageView lastMessage, boolean archived, Theme theme, Instant createdAt, List<Member> members) {
 
     public record Member(long userId, String username, String displayName, int photoVersion, MemberRole role, long lastReadSeq,
             boolean online, Instant lastSeenAt) {
@@ -38,11 +40,13 @@ public record ConversationView(long id, ConversationType type, String title, lon
         long lastRead = 0;
         long cleared = 0;
         boolean archived = false;
+        Theme theme = null;
         for (ConversationMember member : members) {
             if (member.getUser().getId() == viewerId) {
                 cleared = member.getClearedSeq();
                 lastRead = Math.max(member.getLastReadSeq(), cleared);
                 archived = member.isArchived();
+                theme = member.getTheme();
             } else if (conversation.getType() == ConversationType.PRIVATE) {
                 title = member.getUser().getDisplayName();
             }
@@ -50,7 +54,7 @@ public record ConversationView(long id, ConversationType type, String title, lon
         return new ConversationView(conversation.getId(), conversation.getType(), title, conversation.getLastSeq(),
                 conversation.getLastSeq() - lastRead,
                 lastMessage == null || lastMessage.getSeq() <= cleared ? null : MessageView.of(lastMessage, lastMessageHidden),
-                archived, conversation.getCreatedAt(),
+                archived, theme, conversation.getCreatedAt(),
                 members.stream().map(member -> Member.of(member, isOnline, hidden.contains(member.getUser().getId()))).toList());
     }
 }

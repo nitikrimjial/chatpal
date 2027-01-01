@@ -1,5 +1,6 @@
 package com.chatpal.conversation;
 
+import com.chatpal.common.Theme;
 import com.chatpal.common.Times;
 import com.chatpal.user.User;
 import jakarta.persistence.Column;
@@ -56,6 +57,10 @@ public class ConversationMember implements Persistable<MemberId> {
 
     /** The number of the last message from before the user deleted the chat. Null if they never did. */
     private Long clearedSeq;
+
+    /** The name of the theme this member gave the conversation. Null for the same as the rest of the app. */
+    @Column(length = 20)
+    private String theme;
 
     // The id is known before saving, so Spring Data needs to be told whether this is an insert.
     @Transient
@@ -119,6 +124,15 @@ public class ConversationMember implements Persistable<MemberId> {
 
     public MemberRole getRole() {
         return role;
+    }
+
+    /** Null for the same as the rest of the app. */
+    public Theme getTheme() {
+        return Theme.of(theme);
+    }
+
+    public void setTheme(Theme theme) {
+        this.theme = theme == null ? null : theme.name();
     }
 
     public boolean isArchived() {

@@ -1,5 +1,6 @@
 package com.chatpal.conversation;
 
+import com.chatpal.common.Theme;
 import com.chatpal.security.CurrentUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -51,6 +52,10 @@ public class ConversationController {
     public record NewMembersRequest(@NotEmpty(message = NOBODY_CHOSEN) List<@NotNull(message = NOBODY_CHOSEN) Long> userIds) {
     }
 
+    /** No theme means the same as the rest of the app. */
+    public record ThemeRequest(Theme theme) {
+    }
+
     private final ConversationService conversations;
 
     public ConversationController(ConversationService conversations) {
@@ -96,6 +101,12 @@ public class ConversationController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void unarchive(@AuthenticationPrincipal CurrentUser current, @PathVariable long id) {
         conversations.setArchived(id, current.id(), false);
+    }
+
+    @PutMapping("/{id}/theme")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changeTheme(@AuthenticationPrincipal CurrentUser current, @PathVariable long id, @RequestBody ThemeRequest request) {
+        conversations.setTheme(id, current.id(), request.theme());
     }
 
     @DeleteMapping("/{id}/history")

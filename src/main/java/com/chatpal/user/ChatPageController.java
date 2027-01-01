@@ -33,6 +33,7 @@ public class ChatPageController {
         model.addAttribute("displayName", user.get().getDisplayName());
         model.addAttribute("photoVersion", user.get().getPhotoVersion());
         model.addAttribute("username", user.get().getUsername());
+        model.addAttribute("appearance", user.get().getAppearance());
         return "chat";
     }
 }

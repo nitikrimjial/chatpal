@@ -1,5 +1,6 @@
 package com.chatpal.user;
 
+import com.chatpal.common.Theme;
 import com.chatpal.common.Times;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -15,6 +16,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import org.hibernate.annotations.DynamicUpdate;
 
 // Updates only what changed. Otherwise saving a profile could undo a password reset or login saved at the same moment.
@@ -68,6 +70,14 @@ public class User {
 
     private Instant lastSeenAt;
 
+    /** The name of a brightness. Null until the person chooses one. */
+    @Column(length = 10)
+    private String brightness;
+
+    /** The name of a theme. Null until the person chooses one. */
+    @Column(length = 20)
+    private String theme;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -79,6 +89,17 @@ public class User {
         this.displayName = displayName;
         this.passwordHash = passwordHash;
         this.createdAt = Times.now();
+    }
+
+    /** Without a choice, ChatPal looks as it did before there were themes. */
+    public Appearance getAppearance() {
+        return new Appearance(Objects.requireNonNullElse(Brightness.of(brightness), Brightness.LIGHT),
+                Objects.requireNonNullElse(Theme.of(theme), Theme.SKY));
+    }
+
+    public void setAppearance(Appearance appearance) {
+        brightness = appearance.brightness().name();
+        theme = appearance.theme().name();
     }
 
     public Long getId() {

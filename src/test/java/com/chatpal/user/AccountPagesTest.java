@@ -3,6 +3,7 @@ package com.chatpal.user;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.chatpal.FakeServices;
+import com.chatpal.common.Theme;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpResponse;
 import java.util.UUID;
@@ -68,6 +69,19 @@ class AccountPagesTest extends RealPagesTest {
         assertThat(submit("/add-email", "email", email, "password", "wrong one")).contains("isn&#039;t right");
         submit("/add-email", "email", email, "password", "correct horse");
         assertThat(submit("/verify", "code", inbox.next().code())).contains("Log out");
+    }
+
+    /** Otherwise the page would flash white before it turns dark. */
+    @Test
+    void theChosenLookIsInTheChatPageFromTheStart() throws Exception {
+        assertThat(register("Pages")).contains("<html lang=\"en\" data-brightness=\"LIGHT\" data-theme=\"SKY\">");
+
+        User user = users.findByUsername("pages_test").orElseThrow();
+        user.setAppearance(new Appearance(Brightness.DEVICE, Theme.ROSE));
+        users.save(user);
+
+        assertThat(open("/")).contains("<html lang=\"en\" data-brightness=\"DEVICE\" data-theme=\"ROSE\">");
+        assertThat(open("/privacy")).contains("<html lang=\"en\">");
     }
 
     @Test

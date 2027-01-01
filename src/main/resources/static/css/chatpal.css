@@ -1,13 +1,21 @@
-/* ChatPal's look on top of Bootstrap. Change a colour or font here and every page follows. */
+/* ChatPal's look on top of Bootstrap. Colours are named after what they are for. Themes (themes.css) replace them on the chat page. */
 :root {
     --ink: #17324d;
     --ink-soft: #48617a;
-    --sky: #d6e8f4;
-    --marigold: #ffc23c;
-    --marigold-deep: #f2ae12;
+    --tint: #d6e8f4;
+    --accent: #ffc23c;
+    --accent-deep: #f2ae12;
     --line: #7d95aa;
     --leaf: #1b7f50;
-    --brick: #b3261e;
+    --danger: #b3261e;
+    --danger-deep: #8f1d17;
+    --surface: #ffffff;
+    --hover: #eef5fa;
+    --rule: #c5d8e6;
+    --on-accent: #17324d;
+    --face-ring: transparent;
+    --shadow: rgb(23 50 77 / .2);
+    --backdrop: rgb(23 50 77 / .55);
     --display: "Baloo 2", "Trebuchet MS", sans-serif;
     --field-height: 3.25rem;
     --field-radius: 1rem;
@@ -15,14 +23,13 @@
     --bs-body-font-family: "Mukta", "Segoe UI", sans-serif;
     --bs-body-font-size: 1.0625rem;
     --bs-body-color: var(--ink);
-    --bs-body-bg: #fff;
-    --bs-link-color-rgb: 23, 50, 77;
-    --bs-link-hover-color-rgb: 23, 50, 77;
+    --bs-body-bg: var(--surface);
+    --bs-secondary-color: var(--ink-soft);
 }
 
 h1 { font: 600 1.625rem/1.2 var(--display); margin: 0; }
 p { margin: 0; }
-a { font-weight: 600; text-underline-offset: .2em; }
+a { color: var(--ink); font-weight: 600; text-underline-offset: .2em; }
 a:hover { text-decoration-thickness: 2px; }
 .container { max-width: 64rem; padding-inline: 1rem; }
 .brand { font: 700 1.75rem/1 var(--display); }
@@ -32,30 +39,30 @@ a:hover { text-decoration-thickness: 2px; }
 /* Buttons and fields */
 .btn { --bs-btn-border-radius: var(--field-radius); --bs-btn-font-weight: 600; }
 .btn-primary {
-    --bs-btn-color: var(--ink); --bs-btn-bg: var(--marigold); --bs-btn-border-color: var(--marigold);
-    --bs-btn-hover-color: var(--ink); --bs-btn-hover-bg: var(--marigold-deep); --bs-btn-hover-border-color: var(--marigold-deep);
-    --bs-btn-active-color: var(--ink); --bs-btn-active-bg: var(--marigold-deep); --bs-btn-active-border-color: var(--marigold-deep);
+    --bs-btn-color: var(--on-accent); --bs-btn-bg: var(--accent); --bs-btn-border-color: var(--accent);
+    --bs-btn-hover-color: var(--on-accent); --bs-btn-hover-bg: var(--accent-deep); --bs-btn-hover-border-color: var(--accent-deep);
+    --bs-btn-active-color: var(--on-accent); --bs-btn-active-bg: var(--accent-deep); --bs-btn-active-border-color: var(--accent-deep);
 }
 .btn-outline-secondary {
     --bs-btn-color: var(--ink); --bs-btn-border-color: var(--line);
-    --bs-btn-hover-color: var(--ink); --bs-btn-hover-bg: var(--sky); --bs-btn-hover-border-color: var(--line);
-    --bs-btn-active-color: var(--ink); --bs-btn-active-bg: var(--sky); --bs-btn-active-border-color: var(--ink);
+    --bs-btn-hover-color: var(--ink); --bs-btn-hover-bg: var(--tint); --bs-btn-hover-border-color: var(--line);
+    --bs-btn-active-color: var(--ink); --bs-btn-active-bg: var(--tint); --bs-btn-active-border-color: var(--ink);
 }
 .form-label { font-weight: 500; margin-bottom: .25rem; line-height: 1.5; }
 .form-control { height: var(--field-height); padding-inline: 1rem; border: 1.5px solid var(--line); border-radius: var(--field-radius); font-size: 1.125rem; }
 .form-control:focus { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
-.form-control.is-invalid { border-color: var(--brick); background-image: none; padding-right: 1rem; }
-.form-control.is-invalid:focus { border-color: var(--brick); box-shadow: 0 0 0 2px var(--brick); }
+.form-control.is-invalid { border-color: var(--danger); background-image: none; padding-right: 1rem; }
+.form-control.is-invalid:focus { border-color: var(--danger); box-shadow: 0 0 0 2px var(--danger); }
 .password-field { position: relative; }
 .password-field .form-control { padding-right: 4.75rem; }
 .show-password { position: absolute; right: .375rem; top: .375rem; height: 2.5rem; padding-inline: .75rem; border: 0; border-radius: .7rem; background: none; color: var(--ink); font-weight: 500; }
-.show-password:hover { background: var(--sky); }
+.show-password:hover { background: var(--tint); }
 .field-help { margin-top: .3rem; line-height: 1.35; color: var(--ink-soft); }
-.field-problem, .form-problem { color: var(--brick); font-weight: 500; }
+.field-problem, .form-problem { color: var(--danger); font-weight: 500; }
 
 /* Login, register and the other account pages. Two panes, like the chat page. On a phone, only the form. */
 .account-page { display: grid; grid-template-columns: minmax(26rem, 2fr) 3fr; min-height: 100dvh; }
-.account-pane { display: flex; flex-direction: column; padding: 1.5rem clamp(1.25rem, 5vw, 4.5rem) 2.5rem; background: #fff; }
+.account-pane { display: flex; flex-direction: column; padding: 1.5rem clamp(1.25rem, 5vw, 4.5rem) 2.5rem; background: var(--surface); }
 .account-form { width: 100%; max-width: 26rem; margin: auto; padding-top: 1.5rem; }
 .account-form h1 { margin-bottom: 1.25rem; font-size: 2rem; }
 .account-form h1:has(+ .intro) { margin-bottom: .5rem; }
@@ -64,12 +71,12 @@ a:hover { text-decoration-thickness: 2px; }
 .intro strong { color: var(--ink); font-weight: 600; }
 .form-problem, .form-note { margin-bottom: 1rem; }
 .account-form .form-problem { padding: .625rem 1rem; border-radius: var(--field-radius); background: #fbeceb; }
-.account-form .form-note { padding: .625rem 1rem; border-radius: var(--field-radius); background: var(--sky); }
+.account-form .form-note { padding: .625rem 1rem; border-radius: var(--field-radius); background: var(--tint); }
 .form-submit { width: 100%; height: var(--field-height); font: 600 1.1875rem/1 var(--display); }
 .google-button { display: flex; align-items: center; justify-content: center; gap: .75rem; height: var(--field-height); border: 1.5px solid var(--line); border-radius: var(--field-radius); color: #1f1f1f; text-decoration: none; }
 .google-button:hover { background: #f5f8fb; border-color: var(--ink); }
 .or { display: flex; align-items: center; gap: 1rem; margin-block: 1rem .5rem; color: var(--ink-soft); }
-.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--sky); }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--tint); }
 .beside-field { margin-top: -.5rem; text-align: right; }
 .other-page { margin-top: 1.5rem; }
 .privacy-link { padding-top: 1.5rem; }
@@ -91,7 +98,7 @@ a:hover { text-decoration-thickness: 2px; }
 }
 
 /* The error and privacy pages */
-.app-bar { background: var(--sky); padding-block: .875rem; }
+.app-bar { background: var(--tint); padding-block: .875rem; }
 .app-bar .container { display: flex; justify-content: space-between; align-items: center; min-height: 2.5rem; }
 .app-bar a.brand { color: inherit; text-decoration: none; }
 .long-text { padding-block: 2.5rem 4rem; }

@@ -1,0 +1,30 @@
+/* The colours people can choose. The names match Theme.java and Brightness.java. Without a choice, and in browsers too old
+   for light-dark(), everything keeps the colours in chatpal.css, which are the same as SKY in LIGHT. */
+@supports (color: light-dark(white, black)) {
+    [data-brightness] {
+        color-scheme: light;
+        --surface: light-dark(#ffffff, #14202b);
+        --ink: light-dark(#17324d, #e8eff5);
+        --ink-soft: light-dark(#48617a, #a9bccc);
+        --line: light-dark(#7d95aa, #6f8799);
+        --rule: light-dark(#c5d8e6, #33475a);
+        --leaf: light-dark(#1b7f50, #4cc38a);
+        --danger: light-dark(#b3261e, #ff9d94);
+        --danger-deep: light-dark(#8f1d17, #ffbab4);
+        --on-accent: #17324d;
+        --hover: color-mix(in srgb, var(--tint) 42%, var(--surface));
+        --face-ring: light-dark(transparent, rgb(255 255 255 / .28));
+        --shadow: light-dark(rgb(23 50 77 / .2), rgb(0 0 0 / .55));
+        --backdrop: light-dark(rgb(23 50 77 / .55), rgb(0 0 0 / .65));
+    }
+    [data-brightness="DARK"] { color-scheme: dark; }
+    [data-brightness="DEVICE"] { color-scheme: light dark; }
+
+    /* The background of a chat, and my bubbles and the main buttons. Also set on a single chat. */
+    [data-theme="SKY"] { --tint: light-dark(#d6e8f4, #1a3242); --accent: #ffc23c; --accent-deep: #f2ae12; }
+    [data-theme="MINT"] { --tint: light-dark(#d5ecdf, #1b3529); --accent: #7fd3a0; --accent-deep: #68c48c; }
+    [data-theme="ROSE"] { --tint: light-dark(#f8dfe5, #3d222c); --accent: #f797ae; --accent-deep: #f07f9a; }
+    [data-theme="LAVENDER"] { --tint: light-dark(#e5dff6, #2c2745); --accent: #bda8f5; --accent-deep: #ab93ee; }
+    [data-theme="SUNSET"] { --tint: light-dark(#fde2cf, #3e2a1e); --accent: #ffa06b; --accent-deep: #f58d54; }
+    [data-theme="STONE"] { --tint: light-dark(#e2e6ea, #2a2f35); --accent: #b9c6d2; --accent-deep: #a5b5c3; }
+}

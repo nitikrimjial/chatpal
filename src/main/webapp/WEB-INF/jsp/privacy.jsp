@@ -13,7 +13,7 @@
             <li><strong>Your name, username and email.</strong> The email is for logging in, for the codes ChatPal sends you and for news about your password.</li>
             <li><strong>Your password</strong>, scrambled in a way that can't be reversed. Nobody can look it up.</li>
             <li><strong>Your profile,</strong> if you fill it in: a photo, a few words about you, and links. ChatPal shrinks the photo and removes hidden details such as where it was taken. Removing a photo deletes it.</li>
-            <li><strong>Your contacts,</strong> your own names for them, and the people you blocked.</li>
+            <li><strong>Your contacts,</strong> your own names for them, the people you blocked and the colours you chose.</li>
             <li><strong>Your chats:</strong> who is in them, the messages, when they were sent and how far you have read.</li>
             <li><strong>When you were last online.</strong></li>
         </ul>
@@ -27,7 +27,7 @@
         <ul>
             <li>Anyone with a ChatPal account can find you by your username, and sees your name, photo, about me and links.</li>
             <li>People you share a chat with also see when you are or were online and how far you have read. Someone who joins a group can read its earlier messages.</li>
-            <li>Only you see your contacts, your names for them, who you blocked and which chats you archived. ChatPal doesn't tell people that you added or blocked them.</li>
+            <li>Only you see your contacts, your names for them, who you blocked, which chats you archived and the colours you chose. ChatPal doesn't tell people that you added or blocked them.</li>
             <li>People you blocked, or who blocked you, don't see your profile, photo or when you are online. In groups you share, you still see each other's messages and names.</li>
             <li>Other people on ChatPal never see your email.</li>
             <li>Messages are encrypted on their way to and from ChatPal, but not end to end. The person who runs this site could read them in the database, so don't send passwords or bank details in a chat.</li>

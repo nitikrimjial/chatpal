@@ -11,7 +11,7 @@ const MAX_ABOUT = 200;
 const byId = id => document.getElementById(id);
 
 /** onMe(profile) is called when my own name or photo changed, onPeople() when contacts or blocks did. */
-export function createProfiles({ api, people, onOpen, onMe, onPeople, announce }) {
+export function createProfiles({ api, people, onOpen, onMe, onPeople, onAppearance, announce }) {
     const person = byId("person");
     const own = byId("own-profile");
     const report = byId("report");
@@ -243,6 +243,15 @@ export function createProfiles({ api, people, onOpen, onMe, onPeople, announce }
             onMe(await api.changeProfile({ displayName: byId("own-name").value, about: byId("own-about").value, links }));
             own.close();
             announce("Profile saved");
+        });
+    });
+
+    // The panel steps aside so the page shows the new colours, and comes back with everything typed so far.
+    byId("own-appearance").addEventListener("click", () => {
+        own.close();
+        onAppearance(() => {
+            own.showModal();
+            byId("own-appearance").focus();
         });
     });
 

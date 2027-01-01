@@ -11,6 +11,7 @@ You can register with your email or Google account, chat privately or in groups,
 - **Profiles:** a photo, an "about me" and links. Contacts can have names that only you see.
 - **Messages:** edit your own for 15 minutes, and delete them for yourself or for everyone.
 - **Chats:** archive, delete or export them as a text file.
+- **Themes:** light, dark and six colours for the whole app, and a theme of its own for any chat. Only you see them.
 - **Safety:** block and report people.
 
 ## Technology
@@ -59,6 +60,7 @@ All addresses need a logged-in user and return JSON. Requests that change someth
 | `POST /api/conversations/{id}/members` | Adds people to a group |
 | `DELETE /api/conversations/{id}/members/{userId}` | Removes someone, or leaves the group |
 | `PUT`, `DELETE /api/conversations/{id}/archive` | Archives a conversation in your own list, or takes it out again |
+| `PUT /api/conversations/{id}/theme` | Gives a conversation its own colours on your side. `null` makes it look like the rest of the app again |
 | `DELETE /api/conversations/{id}/history` | Deletes a private chat on your side |
 | `GET /api/conversations/{id}/messages` | Reads messages, 30 at a time by default. `limit` allows up to 100, `beforeSeq` loads older ones, `afterSeq` newer ones |
 | `PATCH /api/messages/{id}` | Edits your own message, up to 15 minutes after sending it |
@@ -78,6 +80,7 @@ All addresses need a logged-in user and return JSON. Requests that change someth
 | `GET /api/users/{id}/profile` | Shows someone's profile |
 | `GET /api/users/{id}/photo` | Loads someone's photo |
 | `PUT /api/me/profile` | Changes your own name, about me and links |
+| `PUT /api/me/appearance` | Chooses the `brightness` and `theme` of the whole app, for yourself only |
 | `PUT`, `DELETE /api/me/photo` | Changes or removes your own photo |
 | `/api/contacts` | Lists and changes your contacts and your names for them |
 | `/api/blocks` | Lists, blocks and unblocks people |
@@ -97,7 +100,7 @@ A page connects to `/ws` with its login cookie, using STOMP over WebSocket, and 
 | `/app/typing` | `conversationId` | `TYPING`, except for the person typing |
 | `/app/read` | `conversationId`, `seq` | `READ` with how far that person has read |
 
-The server also sends `PRESENCE` when someone goes online or offline, `CONVERSATION` when a group is created or changed or you archive a chat, `CONVERSATION_REMOVED` when you are no longer in a group or deleted a chat, `MESSAGE_CHANGED` when a message was edited or deleted, `PROFILE` when someone changes their name or photo, `PEOPLE` to your own pages when your contacts or blocks change, and `ERROR` when something was refused.
+The server also sends `PRESENCE` when someone goes online or offline, `CONVERSATION` when a group is created or changed or you archive a chat or choose its theme, `CONVERSATION_REMOVED` when you are no longer in a group or deleted a chat, `MESSAGE_CHANGED` when a message was edited or deleted, `PROFILE` when someone changes their name or photo, `PEOPLE` to your own pages when your contacts or blocks change, `APPEARANCE` to your own pages when you choose another look, and `ERROR` when something was refused.
 
 - Events are sent only after the change is saved, so nobody sees a message that was lost.
 - The `clientId` comes back with the message, so the sender's page can match it to the one it already shows.
@@ -121,6 +124,7 @@ The server also sends `PRESENCE` when someone goes online or offline, `CONVERSAT
 | `people.js`, `profiles.js` | Know your contacts and blocks, and show profiles |
 | `photo-editor.js`, `crop.js` | Move and zoom a profile photo before it is uploaded |
 | `tools.js`, `menu.js`, `export.js` | Edit, delete, archive and export through small menus |
+| `appearance.js`, `choice.js` | Show a theme at once and save it in the background. The colours are in `css/themes.css` |
 | `dialogs.js` | Opens panels and asks before something is deleted |
 | `dom.js` | Builds page elements, always adding text as text and never as HTML |
 

@@ -1,7 +1,7 @@
 <%@ page contentType="text/html;charset=UTF-8" session="false" trimDirectiveWhitespaces="true" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="t" tagdir="/WEB-INF/tags" %>
-<t:page title="Chats" stylesheet="/css/chat.css">
+<t:page title="Chats" stylesheet="/css/chat.css" appearance="${appearance}">
 <t:icons/>
 <main class="chat-app" id="chat-app" data-user-id="${userId}" data-photo="${photoVersion}" data-csrf="${_csrf.token}">
     <div class="connection"><p id="connection" role="status" hidden></p><p id="problem" role="alert" hidden></p></div>
@@ -33,7 +33,7 @@
         </footer>
     </section>
 
-    <section class="conversation" aria-label="Open chat">
+    <section class="conversation" id="conversation" aria-label="Open chat">
         <div class="nothing-open" id="nothing-open"><p>Choose a chat to read it here.</p></div>
         <div class="open-conversation" id="open-conversation" hidden>
             <header class="conversation-header">
@@ -173,11 +173,41 @@
                 <button class="text-button" id="own-add-link" type="button">Add a link</button>
             </fieldset>
             <p class="field-help">Anyone with a ChatPal account can see your profile, but never your email.</p>
+            <button class="text-button" id="own-appearance" type="button">Appearance</button>
             <button class="text-button" id="own-blocked" type="button"></button>
             <p class="form-problem" id="own-problem" role="alert" hidden></p>
         </div>
     </form>
     <footer class="panel-footer profile-details"><button class="btn btn-primary" form="own-form">Save profile</button></footer>
+</t:dialog>
+
+<t:dialog id="appearance" title="Appearance">
+    <form class="panel-body" id="appearance-form">
+        <fieldset>
+            <legend class="form-label">Brightness</legend>
+            <div class="brightness">
+                <label><input class="form-check-input" type="radio" name="brightness" value="LIGHT">Light</label>
+                <label><input class="form-check-input" type="radio" name="brightness" value="DARK">Dark</label>
+                <label><input class="form-check-input" type="radio" name="brightness" value="DEVICE">Like my device</label>
+            </div>
+        </fieldset>
+        <fieldset>
+            <legend class="form-label">Colours</legend>
+            <t:theme-choices name="app-theme"/>
+        </fieldset>
+        <p class="form-problem" role="alert" hidden></p>
+        <p class="field-help">Only you see this. You can give a single chat its own colours in its menu.</p>
+    </form>
+</t:dialog>
+
+<t:dialog id="chat-theme" title="Chat theme">
+    <form class="panel-body">
+        <fieldset aria-labelledby="chat-theme-title">
+            <t:theme-choices name="chat-theme" sameAsApp="true"/>
+        </fieldset>
+        <p class="form-problem" role="alert" hidden></p>
+        <p class="field-help">Only you see this.</p>
+    </form>
 </t:dialog>
 
 <t:dialog id="photo-editor" title="Move and zoom">

@@ -9,7 +9,7 @@ const EDITABLE_FOR = 15 * 60 * 1000;
 
 const byId = id => document.getElementById(id);
 
-export function createTools({ api, people, state, myId, onEdit, onLeave, onRemoved, draw, announce, showProblem }) {
+export function createTools({ api, people, state, myId, onEdit, onTheme, onLeave, onRemoved, draw, announce, showProblem }) {
     /** Runs an action and says so if it fails. There is no open panel to show it in. */
     async function attempt(action) {
         try {
@@ -69,6 +69,7 @@ export function createTools({ api, people, state, myId, onEdit, onLeave, onRemov
                 draw();
                 announce(archived ? "Moved out of the archive" : "Archived");
             }) },
+            { text: "Chat theme", action: () => onTheme(conversation) },
             { text: "Export as a text file", action: () => exportChat(conversation) },
             type === "GROUP" ? { text: "Leave group", danger: true, action: () => onLeave(id) }
                 : { text: "Delete chat", danger: true, action: () => deleteChat(conversation) },

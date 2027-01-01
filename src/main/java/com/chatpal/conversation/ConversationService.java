@@ -3,6 +3,7 @@ package com.chatpal.conversation;
 import com.chatpal.common.ApiException;
 import com.chatpal.common.ChatEvent;
 import com.chatpal.common.LiveEvents;
+import com.chatpal.common.Theme;
 import com.chatpal.contact.BlockId;
 import com.chatpal.contact.BlockService;
 import com.chatpal.message.HiddenMessageRepository;
@@ -191,8 +192,20 @@ public class ConversationService {
     public void setArchived(long conversationId, long userId, boolean archived) {
         ConversationMember member = requireMember(conversationId, userId);
         member.setArchived(archived);
+        announceToOwnPages(member);
+    }
+
+    /** Only changes how the user sees the conversation. Null makes it look like the rest of the app again. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void setTheme(long conversationId, long userId, Theme theme) {
+        ConversationMember member = requireMember(conversationId, userId);
+        member.setTheme(theme);
+        announceToOwnPages(member);
+    }
+
+    private void announceToOwnPages(ConversationMember member) {
         events.send(List.of(member.getUser().getUsername()), new ChatEvent(ChatEvent.Type.CONVERSATION,
-                views(member.getConversation()).apply(userId)));
+                views(member.getConversation()).apply(member.getUser().getId())));
     }
 
     /** Deletes a private chat on the user's side. What both people have deleted is removed for good. */
